@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
@@ -23,16 +24,10 @@ def slugify(text: str, max_length: int = 40) -> str:
     return slug[:max_length].strip("-") or "section"
 
 
-def split_sections(markdown: str) -> list[Section]:
-    """Split on the highest heading level present.
-
-    Returns an empty list when the document has no headings or only one
-    section at that level, so callers can fall back to a single file.
-    """
-    lines = markdown.splitlines()
-    headings: list[tuple[int, int, str]] = []
+def iter_headings(markdown: str) -> Iterator[tuple[int, int, str]]:
+    """Yield ``(line index, level, raw title)`` for headings outside fences."""
     fence: str | None = None
-    for index, line in enumerate(lines):
+    for index, line in enumerate(markdown.splitlines()):
         stripped = line.lstrip()
         if stripped.startswith(("```", "~~~")):
             marker = stripped[:3]
@@ -45,8 +40,20 @@ def split_sections(markdown: str) -> list[Section]:
             continue
         match = HEADING.match(line)
         if match:
-            title = EMPHASIS.sub("", match.group(2)).strip()
-            headings.append((index, len(match.group(1)), title))
+            yield index, len(match.group(1)), match.group(2)
+
+
+def split_sections(markdown: str) -> list[Section]:
+    """Split on the highest heading level present.
+
+    Returns an empty list when the document has no headings or only one
+    section at that level, so callers can fall back to a single file.
+    """
+    lines = markdown.splitlines()
+    headings = [
+        (index, level, EMPHASIS.sub("", title).strip())
+        for index, level, title in iter_headings(markdown)
+    ]
 
     if not headings:
         return []
