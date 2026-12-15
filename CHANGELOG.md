@@ -30,6 +30,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Preserve split output and cache entries when a changed source fails
   reconversion.
 - Remove stale combined course files when a folder no longer has documents.
+- Pin `pymupdf4llm` below 2.0 on Python 3.10 so PyMuPDF is installed.
 
 ### Changed
 
