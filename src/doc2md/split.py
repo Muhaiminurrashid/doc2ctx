@@ -31,7 +31,18 @@ def split_sections(markdown: str) -> list[Section]:
     """
     lines = markdown.splitlines()
     headings: list[tuple[int, int, str]] = []
+    fence: str | None = None
     for index, line in enumerate(lines):
+        stripped = line.lstrip()
+        if stripped.startswith(("```", "~~~")):
+            marker = stripped[:3]
+            if fence is None:
+                fence = marker
+            elif marker == fence:
+                fence = None
+            continue
+        if fence is not None:
+            continue
         match = HEADING.match(line)
         if match:
             title = EMPHASIS.sub("", match.group(2)).strip()

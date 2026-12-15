@@ -27,6 +27,11 @@ from .split import combine_markdown
 from .tokens import DEFAULT_MODEL
 
 
+def _entry_outputs_exist(root: Path, entry: CacheEntry) -> bool:
+    outputs = [part.output for part in entry.parts] if entry.parts else [entry.output]
+    return bool(outputs) and all((root / output).exists() for output in outputs)
+
+
 def _delete_entry_outputs(root: Path, entry: CacheEntry | None) -> None:
     if entry is None:
         return
@@ -172,12 +177,15 @@ def convert_folder(
             (source.relative_to(root).as_posix(), result.markdown)
         )
 
-    if combine and combined_chunks:
+    if combine:
         destination = root / ("course.txt" if as_text else "course.md")
-        destination.write_text(
-            combine_markdown(combined_chunks, plain=as_text), encoding="utf-8"
-        )
-        report.combined = destination
+        if combined_chunks:
+            destination.write_text(
+                combine_markdown(combined_chunks, plain=as_text), encoding="utf-8"
+            )
+            report.combined = destination
+        else:
+            destination.unlink(missing_ok=True)
 
     return report
 
@@ -232,7 +240,7 @@ def sync_folder(
             report.items.append(
                 BatchItem(source, "failed", output_path, message=str(exc))
             )
-            if previous is not None and output_path.exists():
+            if previous is not None and _entry_outputs_exist(root, previous):
                 entries[rel] = previous
             continue
 

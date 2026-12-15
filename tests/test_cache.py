@@ -1,0 +1,180 @@
+"""Cache serialization, hits and ownership tests."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from doc2md.cache import (
+    Cache,
+    CacheEntry,
+    CachePart,
+    cache_config,
+    cache_dir,
+    cache_path,
+    delete_owned_output,
+    hash_file,
+    load_cache,
+    load_matching_cache,
+    save_cache,
+)
+
+
+def _entry(
+    *,
+    digest: str = "abc",
+    output: str = ".doc2md/a.md",
+    split: bool = False,
+    parts: list[CachePart] | None = None,
+) -> CacheEntry:
+    return CacheEntry(
+        hash=digest,
+        size=3,
+        mtime=1.0,
+        output=output,
+        pages=1,
+        label="page",
+        headings=["Title"],
+        raw_tokens=10,
+        clean_tokens=5,
+        split=split,
+        parts=parts or [],
+    )
+
+
+def test_hash_file_changes_with_content(tmp_path: Path) -> None:
+    path = tmp_path / "a.bin"
+    path.write_bytes(b"one")
+    first = hash_file(path)
+    path.write_bytes(b"two")
+
+    assert first != hash_file(path)
+
+
+def test_cache_config_includes_split() -> None:
+    assert cache_config("gpt-4o", "auto")["split"] is False
+    assert cache_config("gpt-4o", "auto", split=True)["split"] is True
+
+
+def test_save_and_load_round_trip_with_parts(tmp_path: Path) -> None:
+    config = cache_config("gpt-4o", "auto", split=True)
+    cache = Cache(root=tmp_path, config=config)
+    cache.entries["a.docx"] = _entry(
+        split=True,
+        parts=[
+            CachePart(
+                output=".doc2md/a-01-alpha.md",
+                title="Alpha",
+                tokens=7,
+                pages=2,
+            )
+        ],
+    )
+    save_cache(cache)
+
+    loaded = load_cache(tmp_path, config)
+
+    assert loaded.config_matches
+    entry = loaded.entries["a.docx"]
+    assert entry.split is True
+    assert entry.parts[0].title == "Alpha"
+    assert entry.parts[0].pages == 2
+    assert not list(cache_dir(tmp_path).glob("*.tmp"))
+
+
+def test_corrupt_cache_starts_fresh_with_warning(tmp_path: Path) -> None:
+    directory = cache_dir(tmp_path)
+    directory.mkdir()
+    cache_path(tmp_path).write_text("{not json", encoding="utf-8")
+
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto"))
+
+    assert cache.entries == {}
+    assert any("cache unreadable" in item for item in cache.warnings)
+
+
+def test_config_mismatch_disables_hits(tmp_path: Path) -> None:
+    cache = Cache(
+        root=tmp_path,
+        config=cache_config("gpt-4o", "auto", split=True),
+        entries={"a.docx": _entry()},
+        config_matches=False,
+    )
+
+    assert cache.get("a.docx", "abc", ".doc2md/a.md") is None
+
+
+def test_changed_hash_disables_hit(tmp_path: Path) -> None:
+    output = tmp_path / ".doc2md" / "a.md"
+    output.parent.mkdir()
+    output.write_text("x", encoding="utf-8")
+    cache = Cache(
+        root=tmp_path,
+        config=cache_config("gpt-4o", "auto"),
+        entries={"a.docx": _entry()},
+    )
+
+    assert cache.get("a.docx", "different", ".doc2md/a.md") is None
+    assert cache.get("a.docx", "abc", ".doc2md/a.md") is not None
+
+
+def test_unsplit_hit_requires_expected_output(tmp_path: Path) -> None:
+    output = tmp_path / ".doc2md" / "a.md"
+    output.parent.mkdir()
+    output.write_text("x", encoding="utf-8")
+    cache = Cache(
+        root=tmp_path,
+        config=cache_config("gpt-4o", "auto"),
+        entries={"a.docx": _entry()},
+    )
+
+    assert cache.get("a.docx", "abc", ".doc2md/other.md") is None
+
+
+def test_split_hit_requires_all_parts(tmp_path: Path) -> None:
+    part = tmp_path / ".doc2md" / "a-01-alpha.md"
+    cache = Cache(
+        root=tmp_path,
+        config=cache_config("gpt-4o", "auto", split=True),
+        entries={
+            "a.docx": _entry(
+                split=True,
+                parts=[CachePart(output=".doc2md/a-01-alpha.md", title="Alpha")],
+            )
+        },
+    )
+
+    assert cache.get("a.docx", "abc", ".doc2md/a.md") is None
+
+    part.parent.mkdir()
+    part.write_text("x", encoding="utf-8")
+    assert cache.get("a.docx", "abc", ".doc2md/a.md") is not None
+
+
+def test_load_matching_cache_finds_split_config(tmp_path: Path) -> None:
+    config = cache_config("gpt-4o", "auto", split=True)
+    cache = Cache(root=tmp_path, config=config)
+    cache.entries["a.docx"] = _entry(
+        split=True,
+        parts=[CachePart(output=".doc2md/a-01.md", title="A")],
+    )
+    save_cache(cache)
+
+    loaded = load_matching_cache(tmp_path, "gpt-4o", "auto")
+
+    assert loaded.config_matches
+    assert loaded.config["split"] is True
+    assert "a.docx" in loaded.entries
+
+
+def test_delete_owned_output_only_inside_cache_dir(tmp_path: Path) -> None:
+    inside = tmp_path / ".doc2md" / "a.md"
+    inside.parent.mkdir()
+    inside.write_text("x", encoding="utf-8")
+    outside = tmp_path / "a.md"
+    outside.write_text("x", encoding="utf-8")
+
+    delete_owned_output(tmp_path, ".doc2md/a.md")
+    delete_owned_output(tmp_path, "../a.md")
+
+    assert not inside.exists()
+    assert outside.exists()

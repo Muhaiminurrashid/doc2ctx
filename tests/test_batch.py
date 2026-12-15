@@ -1,0 +1,248 @@
+"""Folder conversion and project sync tests."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from doc2md.batch import (
+    convert_folder,
+    plan_outputs,
+    plan_outputs_beside,
+    sync_folder,
+)
+from doc2md.cache import load_cache, cache_config
+
+
+def test_plan_outputs_beside_disambiguates_collisions(tmp_path: Path) -> None:
+    files = [tmp_path / "a.pdf", tmp_path / "a.docx", tmp_path / "b.pdf"]
+
+    mapping = plan_outputs_beside(files)
+
+    assert mapping[tmp_path / "a.pdf"] == tmp_path / "a.pdf.md"
+    assert mapping[tmp_path / "a.docx"] == tmp_path / "a.docx.md"
+    assert mapping[tmp_path / "b.pdf"] == tmp_path / "b.md"
+
+
+def test_plan_outputs_beside_uses_text_suffix(tmp_path: Path) -> None:
+    files = [tmp_path / "a.pdf"]
+
+    assert plan_outputs_beside(files, as_text=True)[files[0]] == tmp_path / "a.txt"
+
+
+def test_plan_outputs_disambiguates_inside_cache(tmp_path: Path) -> None:
+    files = [tmp_path / "a.pdf", tmp_path / "a.docx"]
+
+    mapping = plan_outputs(tmp_path, files)
+
+    assert mapping[tmp_path / "a.pdf"] == ".doc2md/a.pdf.md"
+    assert mapping[tmp_path / "a.docx"] == ".doc2md/a.docx.md"
+
+
+def test_convert_folder_writes_beside_sources(tmp_path, docx_factory, pptx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    pptx_factory(tmp_path / "slides" / "b.pptx")
+
+    report = convert_folder(tmp_path)
+
+    assert report.converted == 2
+    assert report.failed == 0
+    assert (tmp_path / "a.md").exists()
+    assert (tmp_path / "slides" / "b.md").exists()
+
+
+def test_convert_folder_combine_markdown(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    docx_factory(tmp_path / "b.docx")
+
+    report = convert_folder(tmp_path, combine=True)
+    combined = (tmp_path / "course.md").read_text(encoding="utf-8")
+
+    assert report.combined == tmp_path / "course.md"
+    assert combined.startswith("# Combined Course")
+    assert "<!-- source: a.docx -->" in combined
+    assert "<!-- source: b.docx -->" in combined
+
+
+def test_convert_folder_combine_plain_text(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+
+    report = convert_folder(tmp_path, as_text=True, combine=True)
+    combined = (tmp_path / "course.txt").read_text(encoding="utf-8")
+
+    assert report.combined == tmp_path / "course.txt"
+    assert combined.startswith("Combined Course")
+    assert "Source: a.docx" in combined
+    assert "<!--" not in combined
+
+
+def test_convert_folder_split_writes_parts(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx", title=None, sections=("Alpha", "Beta"))
+
+    report = convert_folder(tmp_path, split=True)
+
+    assert report.converted == 1
+    assert not (tmp_path / "a.md").exists()
+    assert (tmp_path / "a-01-alpha.md").exists()
+    assert (tmp_path / "a-02-beta.md").exists()
+
+
+def test_convert_folder_empty_document(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "empty.docx", empty=True)
+
+    report = convert_folder(tmp_path)
+
+    assert report.converted == 0
+    assert report.counts["empty"] == 1
+    assert not (tmp_path / "empty.md").exists()
+
+
+def test_sync_disambiguates_colliding_source_names(
+    tmp_path, docx_factory, pptx_factory
+) -> None:
+    docx_factory(tmp_path / "a.docx")
+    pptx_factory(tmp_path / "a.pptx")
+
+    sync_folder(tmp_path)
+
+    assert (tmp_path / ".doc2md" / "a.docx.md").exists()
+    assert (tmp_path / ".doc2md" / "a.pptx.md").exists()
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto"))
+    assert set(cache.entries) == {"a.docx", "a.pptx"}
+
+
+def test_sync_initial_creates_cache_output_and_index(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+
+    report = sync_folder(tmp_path)
+
+    assert report.converted == 1
+    assert report.counts["new"] == 1
+    assert (tmp_path / ".doc2md" / "a.md").exists()
+    assert (tmp_path / ".doc2md" / "INDEX.md").exists()
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto"))
+    assert cache.config_matches
+    assert "a.docx" in cache.entries
+
+
+def test_second_sync_uses_cache(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    sync_folder(tmp_path)
+    output = tmp_path / ".doc2md" / "a.md"
+    before = output.stat().st_mtime_ns
+
+    report = sync_folder(tmp_path)
+
+    assert report.converted == 0
+    assert report.cached == 1
+    assert output.stat().st_mtime_ns == before
+
+
+def test_sync_detects_changed_and_removed_sources(tmp_path, docx_factory) -> None:
+    source = docx_factory(tmp_path / "a.docx")
+    sync_folder(tmp_path)
+    docx_factory(source, sections=("Alpha", "Beta", "Gamma"))
+
+    report = sync_folder(tmp_path)
+    assert report.counts["changed"] == 1
+
+    source.unlink()
+    report = sync_folder(tmp_path)
+    assert report.counts["removed"] == 1
+    assert not (tmp_path / ".doc2md" / "a.md").exists()
+    assert "a.docx" not in load_cache(
+        tmp_path, cache_config("gpt-4o", "auto")
+    ).entries
+
+
+def test_sync_split_parts_index_and_cache(tmp_path, docx_factory) -> None:
+    docx_factory(
+        tmp_path / "a.docx", title=None, sections=("Alpha", "Beta", "Gamma")
+    )
+
+    report = sync_folder(tmp_path, split=True)
+    index = (tmp_path / ".doc2md" / "INDEX.md").read_text(encoding="utf-8")
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", split=True))
+
+    assert report.converted == 1
+    assert len(cache.entries["a.docx"].parts) == 3
+    assert cache.entries["a.docx"].split is True
+    assert "(1/3)" in index
+    assert "(3/3)" in index
+    assert "a-01-alpha.md" in index
+
+
+def test_sync_switches_between_split_and_unsplit(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx", title=None, sections=("Alpha", "Beta"))
+    sync_folder(tmp_path, split=True)
+    assert not (tmp_path / ".doc2md" / "a.md").exists()
+
+    sync_folder(tmp_path, split=False)
+    assert (tmp_path / ".doc2md" / "a.md").exists()
+    assert not (tmp_path / ".doc2md" / "a-01-alpha.md").exists()
+
+    sync_folder(tmp_path, split=True)
+    assert not (tmp_path / ".doc2md" / "a.md").exists()
+    assert (tmp_path / ".doc2md" / "a-01-alpha.md").exists()
+
+
+def test_sync_combine_includes_all_sources(tmp_path, docx_factory, pptx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    pptx_factory(tmp_path / "b.pptx")
+
+    first = sync_folder(tmp_path, combine=True)
+    combined = (tmp_path / ".doc2md" / "course.md").read_text(encoding="utf-8")
+
+    assert first.combined == tmp_path / ".doc2md" / "course.md"
+    assert "<!-- source: a.docx -->" in combined
+    assert "<!-- source: b.pptx -->" in combined
+
+    second = sync_folder(tmp_path, combine=True)
+    assert second.cached == 2
+    assert second.combined == first.combined
+
+
+def test_sync_combine_removes_stale_course_when_empty(tmp_path, docx_factory) -> None:
+    source = docx_factory(tmp_path / "a.docx")
+    sync_folder(tmp_path, combine=True)
+    course = tmp_path / ".doc2md" / "course.md"
+    assert course.exists()
+
+    source.unlink()
+    report = sync_folder(tmp_path, combine=True)
+
+    assert report.counts["removed"] == 1
+    assert not course.exists()
+
+
+def test_convert_folder_combine_removes_stale_course_when_empty(
+    tmp_path, docx_factory
+) -> None:
+    docx_factory(tmp_path / "a.docx")
+    convert_folder(tmp_path, combine=True)
+    course = tmp_path / "course.md"
+    assert course.exists()
+    (tmp_path / "a.docx").unlink()
+
+    report = convert_folder(tmp_path, combine=True)
+
+    assert report.converted == 0
+    assert not course.exists()
+
+
+def test_failed_reconversion_preserves_previous_split_output(
+    tmp_path, docx_factory
+) -> None:
+    source = docx_factory(tmp_path / "a.docx", title=None, sections=("Alpha", "Beta"))
+    sync_folder(tmp_path, split=True)
+    output = tmp_path / ".doc2md" / "a-01-alpha.md"
+    assert output.exists()
+
+    source.write_bytes(b"broken")
+
+    report = sync_folder(tmp_path, split=True)
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", split=True))
+
+    assert report.failed == 1
+    assert output.exists()
+    assert "a.docx" in cache.entries
+    assert cache.entries["a.docx"].split is True
