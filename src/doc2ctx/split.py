@@ -90,9 +90,7 @@ def part_filename(base_stem: str, index: int, title: str, suffix: str) -> str:
     return f"{base_stem}-{index:02d}-{slugify(title)}{suffix}"
 
 
-def combine_markdown(
-    chunks: list[tuple[str, str]], plain: bool = False
-) -> str:
+def combine_markdown(chunks: list[tuple[str, str]], plain: bool = False) -> str:
     """Join converted documents with clear, agent-readable separators."""
     if plain:
         lines = ["Combined Course", ""]
@@ -102,7 +100,5 @@ def combine_markdown(
 
     lines = ["# Combined Course", ""]
     for rel, text in chunks:
-        lines.extend(
-            [f"<!-- source: {rel} -->", "", text.strip(), "", "---", ""]
-        )
+        lines.extend([f"<!-- source: {rel} -->", "", text.strip(), "", "---", ""])
     return "\n".join(lines).rstrip() + "\n"

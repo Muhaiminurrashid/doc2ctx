@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from doc2md.discovery import iter_documents
+from doc2ctx.discovery import iter_documents
 
 
 def _write(path: Path, data: bytes = b"x") -> None:
@@ -32,7 +32,7 @@ def test_finds_supported_files_recursively(tmp_path: Path) -> None:
 def test_skips_hidden_and_build_directories(tmp_path: Path) -> None:
     _write(tmp_path / "keep.pdf")
     _write(tmp_path / ".hidden" / "skip.pdf")
-    _write(tmp_path / ".doc2md" / "skip.pdf")
+    _write(tmp_path / ".doc2ctx" / "skip.pdf")
     _write(tmp_path / ".git" / "skip.pdf")
     _write(tmp_path / ".venv" / "skip.pdf")
     _write(tmp_path / "node_modules" / "skip.pdf")

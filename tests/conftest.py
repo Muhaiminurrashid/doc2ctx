@@ -73,9 +73,7 @@ def make_pptx(
         slide = presentation.slides.add_slide(presentation.slide_layouts[5])
         slide.shapes.title.text = title
 
-        box = slide.shapes.add_textbox(
-            Inches(1), Inches(2), Inches(6), Inches(2)
-        )
+        box = slide.shapes.add_textbox(Inches(1), Inches(2), Inches(6), Inches(2))
         frame = box.text_frame
         first = frame.paragraphs[0]
         first.text = f"{title} bullet"

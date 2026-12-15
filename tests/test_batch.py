@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from doc2md.batch import (
+from doc2ctx.batch import (
     convert_folder,
     plan_outputs,
     plan_outputs_beside,
     sync_folder,
 )
-from doc2md.cache import load_cache, cache_config
+from doc2ctx.cache import cache_config, load_cache
 
 
 def test_plan_outputs_beside_disambiguates_collisions(tmp_path: Path) -> None:
@@ -34,11 +34,13 @@ def test_plan_outputs_disambiguates_inside_cache(tmp_path: Path) -> None:
 
     mapping = plan_outputs(tmp_path, files)
 
-    assert mapping[tmp_path / "a.pdf"] == ".doc2md/a.pdf.md"
-    assert mapping[tmp_path / "a.docx"] == ".doc2md/a.docx.md"
+    assert mapping[tmp_path / "a.pdf"] == ".doc2ctx/a.pdf.md"
+    assert mapping[tmp_path / "a.docx"] == ".doc2ctx/a.docx.md"
 
 
-def test_convert_folder_writes_beside_sources(tmp_path, docx_factory, pptx_factory) -> None:
+def test_convert_folder_writes_beside_sources(
+    tmp_path, docx_factory, pptx_factory
+) -> None:
     docx_factory(tmp_path / "a.docx")
     pptx_factory(tmp_path / "slides" / "b.pptx")
 
@@ -104,8 +106,8 @@ def test_sync_disambiguates_colliding_source_names(
 
     sync_folder(tmp_path)
 
-    assert (tmp_path / ".doc2md" / "a.docx.md").exists()
-    assert (tmp_path / ".doc2md" / "a.pptx.md").exists()
+    assert (tmp_path / ".doc2ctx" / "a.docx.md").exists()
+    assert (tmp_path / ".doc2ctx" / "a.pptx.md").exists()
     cache = load_cache(tmp_path, cache_config("gpt-4o", "auto"))
     assert set(cache.entries) == {"a.docx", "a.pptx"}
 
@@ -117,8 +119,8 @@ def test_sync_initial_creates_cache_output_and_index(tmp_path, docx_factory) -> 
 
     assert report.converted == 1
     assert report.counts["new"] == 1
-    assert (tmp_path / ".doc2md" / "a.md").exists()
-    assert (tmp_path / ".doc2md" / "INDEX.md").exists()
+    assert (tmp_path / ".doc2ctx" / "a.md").exists()
+    assert (tmp_path / ".doc2ctx" / "INDEX.md").exists()
     cache = load_cache(tmp_path, cache_config("gpt-4o", "auto"))
     assert cache.config_matches
     assert "a.docx" in cache.entries
@@ -127,7 +129,7 @@ def test_sync_initial_creates_cache_output_and_index(tmp_path, docx_factory) -> 
 def test_second_sync_uses_cache(tmp_path, docx_factory) -> None:
     docx_factory(tmp_path / "a.docx")
     sync_folder(tmp_path)
-    output = tmp_path / ".doc2md" / "a.md"
+    output = tmp_path / ".doc2ctx" / "a.md"
     before = output.stat().st_mtime_ns
 
     report = sync_folder(tmp_path)
@@ -148,19 +150,15 @@ def test_sync_detects_changed_and_removed_sources(tmp_path, docx_factory) -> Non
     source.unlink()
     report = sync_folder(tmp_path)
     assert report.counts["removed"] == 1
-    assert not (tmp_path / ".doc2md" / "a.md").exists()
-    assert "a.docx" not in load_cache(
-        tmp_path, cache_config("gpt-4o", "auto")
-    ).entries
+    assert not (tmp_path / ".doc2ctx" / "a.md").exists()
+    assert "a.docx" not in load_cache(tmp_path, cache_config("gpt-4o", "auto")).entries
 
 
 def test_sync_split_parts_index_and_cache(tmp_path, docx_factory) -> None:
-    docx_factory(
-        tmp_path / "a.docx", title=None, sections=("Alpha", "Beta", "Gamma")
-    )
+    docx_factory(tmp_path / "a.docx", title=None, sections=("Alpha", "Beta", "Gamma"))
 
     report = sync_folder(tmp_path, split=True)
-    index = (tmp_path / ".doc2md" / "INDEX.md").read_text(encoding="utf-8")
+    index = (tmp_path / ".doc2ctx" / "INDEX.md").read_text(encoding="utf-8")
     cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", split=True))
 
     assert report.converted == 1
@@ -174,25 +172,27 @@ def test_sync_split_parts_index_and_cache(tmp_path, docx_factory) -> None:
 def test_sync_switches_between_split_and_unsplit(tmp_path, docx_factory) -> None:
     docx_factory(tmp_path / "a.docx", title=None, sections=("Alpha", "Beta"))
     sync_folder(tmp_path, split=True)
-    assert not (tmp_path / ".doc2md" / "a.md").exists()
+    assert not (tmp_path / ".doc2ctx" / "a.md").exists()
 
     sync_folder(tmp_path, split=False)
-    assert (tmp_path / ".doc2md" / "a.md").exists()
-    assert not (tmp_path / ".doc2md" / "a-01-alpha.md").exists()
+    assert (tmp_path / ".doc2ctx" / "a.md").exists()
+    assert not (tmp_path / ".doc2ctx" / "a-01-alpha.md").exists()
 
     sync_folder(tmp_path, split=True)
-    assert not (tmp_path / ".doc2md" / "a.md").exists()
-    assert (tmp_path / ".doc2md" / "a-01-alpha.md").exists()
+    assert not (tmp_path / ".doc2ctx" / "a.md").exists()
+    assert (tmp_path / ".doc2ctx" / "a-01-alpha.md").exists()
 
 
-def test_sync_combine_includes_all_sources(tmp_path, docx_factory, pptx_factory) -> None:
+def test_sync_combine_includes_all_sources(
+    tmp_path, docx_factory, pptx_factory
+) -> None:
     docx_factory(tmp_path / "a.docx")
     pptx_factory(tmp_path / "b.pptx")
 
     first = sync_folder(tmp_path, combine=True)
-    combined = (tmp_path / ".doc2md" / "course.md").read_text(encoding="utf-8")
+    combined = (tmp_path / ".doc2ctx" / "course.md").read_text(encoding="utf-8")
 
-    assert first.combined == tmp_path / ".doc2md" / "course.md"
+    assert first.combined == tmp_path / ".doc2ctx" / "course.md"
     assert "<!-- source: a.docx -->" in combined
     assert "<!-- source: b.pptx -->" in combined
 
@@ -204,7 +204,7 @@ def test_sync_combine_includes_all_sources(tmp_path, docx_factory, pptx_factory)
 def test_sync_combine_removes_stale_course_when_empty(tmp_path, docx_factory) -> None:
     source = docx_factory(tmp_path / "a.docx")
     sync_folder(tmp_path, combine=True)
-    course = tmp_path / ".doc2md" / "course.md"
+    course = tmp_path / ".doc2ctx" / "course.md"
     assert course.exists()
 
     source.unlink()
@@ -234,7 +234,7 @@ def test_failed_reconversion_preserves_previous_split_output(
 ) -> None:
     source = docx_factory(tmp_path / "a.docx", title=None, sections=("Alpha", "Beta"))
     sync_folder(tmp_path, split=True)
-    output = tmp_path / ".doc2md" / "a-01-alpha.md"
+    output = tmp_path / ".doc2ctx" / "a-01-alpha.md"
     assert output.exists()
 
     source.write_bytes(b"broken")

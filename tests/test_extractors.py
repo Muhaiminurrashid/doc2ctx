@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from doc2md.extractors import extract
-from doc2md.extractors.docx import extract_docx
-from doc2md.extractors.pdf import extract_pdf
-from doc2md.extractors.pptx import extract_pptx
-from doc2md.model import ConversionError, Page
+from doc2ctx.extractors import extract
+from doc2ctx.extractors.docx import extract_docx
+from doc2ctx.extractors.pdf import extract_pdf
+from doc2ctx.extractors.pptx import extract_pptx
+from doc2ctx.model import ConversionError, Page
 
 
 def test_docx_extracts_headings_lists_and_tables(tmp_path, docx_factory) -> None:
@@ -41,9 +41,7 @@ def test_docx_empty_document(tmp_path, docx_factory) -> None:
 
 
 def test_pptx_extracts_titles_bullets_notes_and_tables(tmp_path, pptx_factory) -> None:
-    path = pptx_factory(
-        tmp_path / "deck.pptx", notes="Remember this", table=True
-    )
+    path = pptx_factory(tmp_path / "deck.pptx", notes="Remember this", table=True)
 
     extraction = extract_pptx(path)
 
@@ -88,17 +86,21 @@ def test_pdf_unknown_engine_raises(tmp_path, pdf_factory) -> None:
         extract_pdf(path, engine="nope")
 
 
-def test_pdf_markitdown_merges_pages_warning(tmp_path, pdf_factory, monkeypatch) -> None:
+def test_pdf_markitdown_merges_pages_warning(
+    tmp_path, pdf_factory, monkeypatch
+) -> None:
     path = pdf_factory(tmp_path / "sample.pdf")
     monkeypatch.setattr(
-        "doc2md.extractors.pdf._extract_markitdown",
+        "doc2ctx.extractors.pdf._extract_markitdown",
         lambda _path: [Page(1, "merged text")],
     )
 
     extraction = extract_pdf(path, engine="markitdown")
 
     assert extraction.pages[0].markdown == "merged text"
-    assert any("does not preserve page boundaries" in item for item in extraction.warnings)
+    assert any(
+        "does not preserve page boundaries" in item for item in extraction.warnings
+    )
 
 
 def test_pdf_scanned_warning(tmp_path, pdf_factory) -> None:
@@ -127,12 +129,10 @@ def test_extract_rejects_unsupported_suffix(tmp_path: Path) -> None:
         extract(path)
 
 
-def test_legacy_document_without_libreoffice_fails(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_legacy_document_without_libreoffice_fails(tmp_path: Path, monkeypatch) -> None:
     path = tmp_path / "old.doc"
     path.write_bytes(b"not really a doc")
-    monkeypatch.setattr("doc2md.extractors.legacy._soffice", lambda: None)
+    monkeypatch.setattr("doc2ctx.extractors.legacy._soffice", lambda: None)
 
     with pytest.raises(ConversionError, match="needs LibreOffice"):
         extract(path)

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from doc2md.cache import (
+from doc2ctx.cache import (
+    CACHE_DIR,
     Cache,
     CacheEntry,
     CachePart,
@@ -22,7 +23,7 @@ from doc2md.cache import (
 def _entry(
     *,
     digest: str = "abc",
-    output: str = ".doc2md/a.md",
+    output: str = ".doc2ctx/a.md",
     split: bool = False,
     parts: list[CachePart] | None = None,
 ) -> CacheEntry:
@@ -39,6 +40,10 @@ def _entry(
         split=split,
         parts=parts or [],
     )
+
+
+def test_cache_dir_uses_rebranded_name() -> None:
+    assert CACHE_DIR == ".doc2ctx"
 
 
 def test_hash_file_changes_with_content(tmp_path: Path) -> None:
@@ -62,7 +67,7 @@ def test_save_and_load_round_trip_with_parts(tmp_path: Path) -> None:
         split=True,
         parts=[
             CachePart(
-                output=".doc2md/a-01-alpha.md",
+                output=".doc2ctx/a-01-alpha.md",
                 title="Alpha",
                 tokens=7,
                 pages=2,
@@ -100,11 +105,11 @@ def test_config_mismatch_disables_hits(tmp_path: Path) -> None:
         config_matches=False,
     )
 
-    assert cache.get("a.docx", "abc", ".doc2md/a.md") is None
+    assert cache.get("a.docx", "abc", ".doc2ctx/a.md") is None
 
 
 def test_changed_hash_disables_hit(tmp_path: Path) -> None:
-    output = tmp_path / ".doc2md" / "a.md"
+    output = tmp_path / ".doc2ctx" / "a.md"
     output.parent.mkdir()
     output.write_text("x", encoding="utf-8")
     cache = Cache(
@@ -113,12 +118,12 @@ def test_changed_hash_disables_hit(tmp_path: Path) -> None:
         entries={"a.docx": _entry()},
     )
 
-    assert cache.get("a.docx", "different", ".doc2md/a.md") is None
-    assert cache.get("a.docx", "abc", ".doc2md/a.md") is not None
+    assert cache.get("a.docx", "different", ".doc2ctx/a.md") is None
+    assert cache.get("a.docx", "abc", ".doc2ctx/a.md") is not None
 
 
 def test_unsplit_hit_requires_expected_output(tmp_path: Path) -> None:
-    output = tmp_path / ".doc2md" / "a.md"
+    output = tmp_path / ".doc2ctx" / "a.md"
     output.parent.mkdir()
     output.write_text("x", encoding="utf-8")
     cache = Cache(
@@ -127,27 +132,27 @@ def test_unsplit_hit_requires_expected_output(tmp_path: Path) -> None:
         entries={"a.docx": _entry()},
     )
 
-    assert cache.get("a.docx", "abc", ".doc2md/other.md") is None
+    assert cache.get("a.docx", "abc", ".doc2ctx/other.md") is None
 
 
 def test_split_hit_requires_all_parts(tmp_path: Path) -> None:
-    part = tmp_path / ".doc2md" / "a-01-alpha.md"
+    part = tmp_path / ".doc2ctx" / "a-01-alpha.md"
     cache = Cache(
         root=tmp_path,
         config=cache_config("gpt-4o", "auto", split=True),
         entries={
             "a.docx": _entry(
                 split=True,
-                parts=[CachePart(output=".doc2md/a-01-alpha.md", title="Alpha")],
+                parts=[CachePart(output=".doc2ctx/a-01-alpha.md", title="Alpha")],
             )
         },
     )
 
-    assert cache.get("a.docx", "abc", ".doc2md/a.md") is None
+    assert cache.get("a.docx", "abc", ".doc2ctx/a.md") is None
 
     part.parent.mkdir()
     part.write_text("x", encoding="utf-8")
-    assert cache.get("a.docx", "abc", ".doc2md/a.md") is not None
+    assert cache.get("a.docx", "abc", ".doc2ctx/a.md") is not None
 
 
 def test_load_matching_cache_finds_split_config(tmp_path: Path) -> None:
@@ -155,7 +160,7 @@ def test_load_matching_cache_finds_split_config(tmp_path: Path) -> None:
     cache = Cache(root=tmp_path, config=config)
     cache.entries["a.docx"] = _entry(
         split=True,
-        parts=[CachePart(output=".doc2md/a-01.md", title="A")],
+        parts=[CachePart(output=".doc2ctx/a-01.md", title="A")],
     )
     save_cache(cache)
 
@@ -167,13 +172,13 @@ def test_load_matching_cache_finds_split_config(tmp_path: Path) -> None:
 
 
 def test_delete_owned_output_only_inside_cache_dir(tmp_path: Path) -> None:
-    inside = tmp_path / ".doc2md" / "a.md"
+    inside = tmp_path / ".doc2ctx" / "a.md"
     inside.parent.mkdir()
     inside.write_text("x", encoding="utf-8")
     outside = tmp_path / "a.md"
     outside.write_text("x", encoding="utf-8")
 
-    delete_owned_output(tmp_path, ".doc2md/a.md")
+    delete_owned_output(tmp_path, ".doc2ctx/a.md")
     delete_owned_output(tmp_path, "../a.md")
 
     assert not inside.exists()

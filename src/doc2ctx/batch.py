@@ -40,9 +40,7 @@ def _delete_entry_outputs(root: Path, entry: CacheEntry | None) -> None:
         delete_owned_output(root, output)
 
 
-def _write_combined(
-    root: Path, entries: dict[str, CacheEntry]
-) -> Path | None:
+def _write_combined(root: Path, entries: dict[str, CacheEntry]) -> Path | None:
     chunks: list[tuple[str, str]] = []
     for rel, entry in sorted(entries.items()):
         if entry.parts:
@@ -98,9 +96,7 @@ class BatchReport:
         return self.counts["cached"]
 
 
-def plan_outputs_beside(
-    files: list[Path], as_text: bool = False
-) -> dict[Path, Path]:
+def plan_outputs_beside(files: list[Path], as_text: bool = False) -> dict[Path, Path]:
     """Map each source to a unique output next to it."""
     suffix = ".txt" if as_text else ".md"
     mapping = {source: source.with_suffix(suffix) for source in files}
@@ -112,7 +108,7 @@ def plan_outputs_beside(
 
 
 def plan_outputs(root: Path, files: list[Path]) -> dict[Path, str]:
-    """Map each source to a unique output path under ``.doc2md``."""
+    """Map each source to a unique output path under ``.doc2ctx``."""
     mapping: dict[Path, str] = {}
     for source in files:
         rel = source.relative_to(root)
@@ -158,9 +154,7 @@ def convert_folder(
             report.counts["failed"] += 1
             message = f"{source.relative_to(root)}: {exc}"
             report.warnings.append(message)
-            report.items.append(
-                BatchItem(source, "failed", message=str(exc))
-            )
+            report.items.append(BatchItem(source, "failed", message=str(exc)))
             continue
 
         if not result.markdown.strip():
@@ -172,10 +166,10 @@ def convert_folder(
             continue
 
         report.counts["converted"] += 1
-        report.items.append(BatchItem(source, "converted", result.output, result=result))
-        combined_chunks.append(
-            (source.relative_to(root).as_posix(), result.markdown)
+        report.items.append(
+            BatchItem(source, "converted", result.output, result=result)
         )
+        combined_chunks.append((source.relative_to(root).as_posix(), result.markdown))
 
     if combine:
         destination = root / ("course.txt" if as_text else "course.md")
@@ -198,7 +192,7 @@ def sync_folder(
     split: bool = False,
     combine: bool = False,
 ) -> BatchReport:
-    """Convert new/changed files into ``.doc2md`` and refresh the index."""
+    """Convert new/changed files into ``.doc2ctx`` and refresh the index."""
     root = root.resolve()
     cache_dir(root).mkdir(parents=True, exist_ok=True)
 
@@ -263,7 +257,9 @@ def sync_folder(
                 report.counts["failed"] += 1
                 report.warnings.append(f"{rel}: no output written")
                 report.items.append(
-                    BatchItem(source, "failed", output_path, message="no output written")
+                    BatchItem(
+                        source, "failed", output_path, message="no output written"
+                    )
                 )
                 continue
             new_outputs = {output_rel}

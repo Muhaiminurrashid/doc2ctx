@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from doc2md.pipeline import analyze_file, convert_file
+from doc2ctx.pipeline import analyze_file, convert_file
 
 
 def test_convert_docx_writes_markdown(tmp_path, docx_factory) -> None:

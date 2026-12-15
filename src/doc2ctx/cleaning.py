@@ -251,9 +251,7 @@ def _duplicate_key(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-def _drop_duplicate_blocks(
-    pages: list[Page], stats: CleaningStats
-) -> list[Page]:
+def _drop_duplicate_blocks(pages: list[Page], stats: CleaningStats) -> list[Page]:
     seen: set[str] = set()
     for page in pages:
         blocks = re.split(r"\n\s*\n", page.markdown)
@@ -261,11 +259,7 @@ def _drop_duplicate_blocks(
         for block in blocks:
             stripped = block.strip()
             key = _duplicate_key(stripped)
-            if (
-                len(key) >= 40
-                and not _is_special(stripped)
-                and key in seen
-            ):
+            if len(key) >= 40 and not _is_special(stripped) and key in seen:
                 stats.removed_lines += 1
                 continue
             if len(key) >= 40 and not _is_special(stripped):
@@ -275,9 +269,7 @@ def _drop_duplicate_blocks(
     return pages
 
 
-def _drop_duplicate_pages(
-    pages: list[Page], stats: CleaningStats
-) -> list[Page]:
+def _drop_duplicate_pages(pages: list[Page], stats: CleaningStats) -> list[Page]:
     output: list[Page] = []
     previous_key = ""
     for page in pages:

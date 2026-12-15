@@ -16,14 +16,14 @@ from .tokens import DEFAULT_MODEL, savings
 
 app = typer.Typer(
     add_completion=False,
-    help="Convert PDF, PPTX and DOCX into clean Markdown for AI use.",
+    help="Convert PDF, PPTX and DOCX into clean Markdown context for AI agents.",
     no_args_is_help=True,
 )
 
 
 @app.callback()
 def main() -> None:
-    """Convert documents into clean, token-efficient Markdown."""
+    """Convert documents into clean, token-efficient Markdown context."""
 
 
 def _format_tokens(value: int) -> str:
@@ -43,7 +43,9 @@ def _print_totals(raw: int, clean: int) -> None:
         f"Saved:               {_format_tokens(saved_tokens)} tokens "
         f"({saved_percent:.0f}%)"
     )
-    typer.echo("Note: counts are approximate. Native upload cost varies by AI provider.")
+    typer.echo(
+        "Note: counts are approximate. Native upload cost varies by AI provider."
+    )
 
 
 def _print_batch(report: BatchReport) -> None:
@@ -117,7 +119,7 @@ def convert(
         )
     except ConversionError as exc:
         typer.echo(f"warning: skipped {path.name}: {exc}", err=True)
-        raise typer.Exit(1)
+        raise typer.Exit(1) from exc
 
     saved = savings(result.raw_tokens, result.clean_tokens)
     target = f"{len(result.parts)} parts" if result.parts else result.output.name
@@ -150,11 +152,11 @@ def sync(
         False, "--split", help="Split output by top-level headings."
     ),
     combine: bool = typer.Option(
-        False, "--combine", help="Merge all converted files into .doc2md/course.md."
+        False, "--combine", help="Merge all converted files into .doc2ctx/course.md."
     ),
     verbose: bool = typer.Option(False, "--verbose", help="Show per-file details."),
 ) -> None:
-    """Convert new/changed files into .doc2md and refresh INDEX.md."""
+    """Convert new/changed files into .doc2ctx and refresh INDEX.md."""
     if not root.is_dir():
         typer.echo(f"error: not a folder: {root}", err=True)
         raise typer.Exit(1)
@@ -169,7 +171,7 @@ def sync(
     extra = f", combined {report.combined.name}" if report.combined else ""
     typer.echo(
         f"sync: {report.converted} converted, {report.cached} cached, "
-        f"{report.counts['removed']} removed, {report.failed} failed -> .doc2md/{extra}"
+        f"{report.counts['removed']} removed, {report.failed} failed -> .doc2ctx/{extra}"
     )
     if verbose:
         _print_batch(report)
@@ -190,7 +192,7 @@ def init(
         help="Split output; defaults to the mode already used by the cache.",
     ),
     combine: bool = typer.Option(
-        False, "--combine", help="Merge all converted files into .doc2md/course.md."
+        False, "--combine", help="Merge all converted files into .doc2ctx/course.md."
     ),
     verbose: bool = typer.Option(False, "--verbose", help="Show per-file details."),
 ) -> None:
@@ -213,7 +215,7 @@ def init(
     )
     typer.echo(
         f"sync: {report.converted} converted, {report.cached} cached, "
-        f"{report.counts['removed']} removed, {report.failed} failed -> .doc2md/"
+        f"{report.counts['removed']} removed, {report.failed} failed -> .doc2ctx/"
     )
     if verbose:
         _print_batch(report)
@@ -275,9 +277,7 @@ def summary(
     )
 
 
-def _summary_folder(
-    root: Path, *, pdf_engine: str, model: str, verbose: bool
-) -> None:
+def _summary_folder(root: Path, *, pdf_engine: str, model: str, verbose: bool) -> None:
     root = root.resolve()
     cache = load_matching_cache(root, model, pdf_engine)
 
@@ -305,9 +305,7 @@ def _summary_folder(
         try:
             results.append(analyze_file(path, pdf_engine=pdf_engine, model=model))
         except ConversionError as exc:
-            typer.echo(
-                f"warning: skipped {path.relative_to(root)}: {exc}", err=True
-            )
+            typer.echo(f"warning: skipped {path.relative_to(root)}: {exc}", err=True)
 
     if not results:
         typer.echo("error: no documents found", err=True)
@@ -320,7 +318,7 @@ def _summary_folder(
                 f"{_format_delta(result.raw_tokens, result.clean_tokens)} "
                 f"({savings(result.raw_tokens, result.clean_tokens):.0f}%)"
             )
-    typer.echo(f"Files analyzed: {len(results)} (no cache; run `doc2md sync .`)")
+    typer.echo(f"Files analyzed: {len(results)} (no cache; run `doc2ctx sync .`)")
     _print_totals(
         sum(result.raw_tokens for result in results),
         sum(result.clean_tokens for result in results),

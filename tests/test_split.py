@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from doc2md.split import (
+from doc2ctx.split import (
     combine_markdown,
     count_pages,
     part_filename,
@@ -82,9 +82,7 @@ def test_count_pages_uses_markers_with_fallback() -> None:
 
 
 def test_combine_markdown_has_source_separators() -> None:
-    combined = combine_markdown(
-        [("a.docx", "# A\n\ntext"), ("b.pdf", "# B\n\ntext")]
-    )
+    combined = combine_markdown([("a.docx", "# A\n\ntext"), ("b.pdf", "# B\n\ntext")])
 
     assert combined.startswith("# Combined Course")
     assert "<!-- source: a.docx -->" in combined
