@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from doc2md.extractors import extract
-from doc2md.extractors.docx import extract_docx
-from doc2md.extractors.pdf import extract_pdf
-from doc2md.extractors.pptx import extract_pptx
-from doc2md.model import ConversionError, Page
+from doc2ctx.extractors import extract
+from doc2ctx.extractors.docx import extract_docx
+from doc2ctx.extractors.pdf import extract_pdf
+from doc2ctx.extractors.pptx import extract_pptx
+from doc2ctx.model import ConversionError, Page
 
 
 def test_docx_extracts_headings_lists_and_tables(tmp_path, docx_factory) -> None:
@@ -91,7 +91,7 @@ def test_pdf_markitdown_merges_pages_warning(
 ) -> None:
     path = pdf_factory(tmp_path / "sample.pdf")
     monkeypatch.setattr(
-        "doc2md.extractors.pdf._extract_markitdown",
+        "doc2ctx.extractors.pdf._extract_markitdown",
         lambda _path: [Page(1, "merged text")],
     )
 
@@ -132,7 +132,7 @@ def test_extract_rejects_unsupported_suffix(tmp_path: Path) -> None:
 def test_legacy_document_without_libreoffice_fails(tmp_path: Path, monkeypatch) -> None:
     path = tmp_path / "old.doc"
     path.write_bytes(b"not really a doc")
-    monkeypatch.setattr("doc2md.extractors.legacy._soffice", lambda: None)
+    monkeypatch.setattr("doc2ctx.extractors.legacy._soffice", lambda: None)
 
     with pytest.raises(ConversionError, match="needs LibreOffice"):
         extract(path)

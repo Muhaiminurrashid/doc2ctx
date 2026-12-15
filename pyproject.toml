@@ -3,14 +3,14 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "doc2md"
+name = "doc2ctx"
 version = "0.2.0"
-description = "Convert PDF, PPTX and DOCX into clean, token-efficient Markdown for AI use"
+description = "Convert PDF, PPTX and DOCX into clean, token-efficient Markdown context for AI agents"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "doc2md-cli contributors" }]
+authors = [{ name = "doc2ctx contributors" }]
 keywords = ["pdf", "pptx", "docx", "markdown", "llm", "ai", "cli"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -39,13 +39,13 @@ dev = ["pytest>=8", "ruff>=0.8"]
 release = ["build>=1.2", "twine>=5"]
 
 [project.scripts]
-doc2md = "doc2md.cli:app"
+doc2ctx = "doc2ctx.cli:app"
 
 [project.urls]
-Homepage = "https://github.com/Muhaiminurrashid/doc2md-cli"
-Repository = "https://github.com/Muhaiminurrashid/doc2md-cli"
-Issues = "https://github.com/Muhaiminurrashid/doc2md-cli/issues"
-Changelog = "https://github.com/Muhaiminurrashid/doc2md-cli/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/Muhaiminurrashid/doc2ctx"
+Repository = "https://github.com/Muhaiminurrashid/doc2ctx"
+Issues = "https://github.com/Muhaiminurrashid/doc2ctx/issues"
+Changelog = "https://github.com/Muhaiminurrashid/doc2ctx/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -61,4 +61,4 @@ line-length = 88
 select = ["E4", "E7", "E9", "F", "I", "B"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/doc2md/cli.py" = ["B008"]
+"src/doc2ctx/cli.py" = ["B008"]

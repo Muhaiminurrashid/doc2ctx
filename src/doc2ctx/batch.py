@@ -108,7 +108,7 @@ def plan_outputs_beside(files: list[Path], as_text: bool = False) -> dict[Path, 
 
 
 def plan_outputs(root: Path, files: list[Path]) -> dict[Path, str]:
-    """Map each source to a unique output path under ``.doc2md``."""
+    """Map each source to a unique output path under ``.doc2ctx``."""
     mapping: dict[Path, str] = {}
     for source in files:
         rel = source.relative_to(root)
@@ -192,7 +192,7 @@ def sync_folder(
     split: bool = False,
     combine: bool = False,
 ) -> BatchReport:
-    """Convert new/changed files into ``.doc2md`` and refresh the index."""
+    """Convert new/changed files into ``.doc2ctx`` and refresh the index."""
     root = root.resolve()
     cache_dir(root).mkdir(parents=True, exist_ok=True)
 

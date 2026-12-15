@@ -8,7 +8,7 @@ from pathlib import Path
 from .extractors import ALL_SUFFIXES
 
 SKIP_DIRS = {
-    ".doc2md",
+    ".doc2ctx",
     ".git",
     ".hg",
     ".svn",

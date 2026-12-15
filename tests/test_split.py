@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from doc2md.split import (
+from doc2ctx.split import (
     combine_markdown,
     count_pages,
     part_filename,

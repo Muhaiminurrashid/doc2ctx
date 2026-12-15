@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from doc2md.cleaning import clean_markdown, clean_pages, to_plain_text
-from doc2md.model import Page
+from doc2ctx.cleaning import clean_markdown, clean_pages, to_plain_text
+from doc2ctx.model import Page
 
 
 def test_normalises_glyphs_bullets_and_bold_headings() -> None:

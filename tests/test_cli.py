@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from doc2md.cache import cache_config, load_cache
-from doc2md.cli import app
+from doc2ctx.cache import cache_config, load_cache
+from doc2ctx.cli import app
 
 
 def test_convert_single_file(tmp_path, docx_factory, runner) -> None:
@@ -91,8 +91,8 @@ def test_sync_split_combine_verbose(tmp_path, docx_factory, runner) -> None:
     assert result.exit_code == 0
     assert "combined course.md" in result.output
     assert "[2 parts]" in result.output
-    assert (tmp_path / ".doc2md" / "course.md").exists()
-    index = (tmp_path / ".doc2md" / "INDEX.md").read_text(encoding="utf-8")
+    assert (tmp_path / ".doc2ctx" / "course.md").exists()
+    index = (tmp_path / ".doc2ctx" / "INDEX.md").read_text(encoding="utf-8")
     assert "(1/2)" in index
 
     summary = runner.invoke(app, ["summary", str(tmp_path)])
@@ -117,7 +117,7 @@ def test_init_creates_instructions_and_preserves_split(
     cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", split=True))
     assert cache.config["split"] is True
     assert cache.entries["sample.docx"].parts
-    assert (tmp_path / ".doc2md" / "sample-01-alpha.md").exists()
+    assert (tmp_path / ".doc2ctx" / "sample-01-alpha.md").exists()
 
 
 def test_init_split_flag(tmp_path, docx_factory, runner) -> None:
@@ -126,7 +126,7 @@ def test_init_split_flag(tmp_path, docx_factory, runner) -> None:
     result = runner.invoke(app, ["init", str(tmp_path), "--split"])
 
     assert result.exit_code == 0
-    assert (tmp_path / ".doc2md" / "sample-01-alpha.md").exists()
+    assert (tmp_path / ".doc2ctx" / "sample-01-alpha.md").exists()
     cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", split=True))
     assert cache.config["split"] is True
 
@@ -139,8 +139,8 @@ def test_init_no_split_flag_replaces_parts(tmp_path, docx_factory, runner) -> No
     result = runner.invoke(app, ["init", str(tmp_path), "--no-split"])
 
     assert result.exit_code == 0
-    assert (tmp_path / ".doc2md" / "sample.md").exists()
-    assert not (tmp_path / ".doc2md" / "sample-01-alpha.md").exists()
+    assert (tmp_path / ".doc2ctx" / "sample.md").exists()
+    assert not (tmp_path / ".doc2ctx" / "sample-01-alpha.md").exists()
 
 
 def test_init_missing_folder(runner) -> None:
@@ -167,7 +167,7 @@ def test_summary_folder_without_cache(tmp_path, docx_factory, runner) -> None:
     result = runner.invoke(app, ["summary", str(tmp_path)])
 
     assert result.exit_code == 0
-    assert "no cache; run `doc2md sync .`" in result.output
+    assert "no cache; run `doc2ctx sync .`" in result.output
 
 
 def test_summary_empty_folder(tmp_path, runner) -> None:

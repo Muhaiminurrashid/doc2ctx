@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from doc2md.init import BEGIN, BLOCK, END, update_instruction_file, update_instructions
+from doc2ctx.init import BEGIN, BLOCK, END, update_instruction_file, update_instructions
 
 
 def test_creates_instruction_file(tmp_path: Path) -> None:

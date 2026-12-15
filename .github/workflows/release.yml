@@ -47,10 +47,10 @@ jobs:
         run: python -m twine check dist/*
       - name: Smoke test installed wheel
         run: |
-          python -m venv /tmp/doc2md-wheel
-          /tmp/doc2md-wheel/bin/python -m pip install --upgrade pip
-          /tmp/doc2md-wheel/bin/python -m pip install dist/*.whl
-          /tmp/doc2md-wheel/bin/doc2md --help
+          python -m venv /tmp/doc2ctx-wheel
+          /tmp/doc2ctx-wheel/bin/python -m pip install --upgrade pip
+          /tmp/doc2ctx-wheel/bin/python -m pip install dist/*.whl
+          /tmp/doc2ctx-wheel/bin/doc2ctx --help
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:

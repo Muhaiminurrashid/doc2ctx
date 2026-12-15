@@ -14,10 +14,10 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Optional legacy `.ppt` and `.doc` conversion through LibreOffice.
 - Markdown cleaning: bullet glyphs, repeated headers/footers, page numbers,
   junk pages, broken lines, list gaps and duplicate content.
-- Approximate raw-versus-clean token reports through `doc2md summary`.
-- Project mode with content-hash cache, `.doc2md/` output, `sync`, and
+- Approximate raw-versus-clean token reports through `doc2ctx summary`.
+- Project mode with content-hash cache, `.doc2ctx/` output, `sync`, and
   `INDEX.md`.
-- `doc2md init` to add instructions to `AGENTS.md` and `CLAUDE.md`.
+- `doc2ctx init` to add instructions to `AGENTS.md` and `CLAUDE.md`.
 - `--split` for heading-based parts and `--combine` for a single course file.
 - Split-aware cache entries, index rows and stale-output cleanup.
 - Pytest suite covering discovery, extraction, cleaning, splitting, pipeline,
@@ -35,5 +35,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Bump the package version from `0.1.0` to `0.2.0`.
 - Existing `0.1.0` caches are invalidated once and documents are reconverted.
+- Rename the project, distribution, CLI command and cache directory from
+  `doc2md`/`.doc2md` to `doc2ctx`/`.doc2ctx`. Old caches are not read.
 
-[0.2.0]: https://github.com/Muhaiminurrashid/doc2md-cli/releases/tag/v0.2.0
+[0.2.0]: https://github.com/Muhaiminurrashid/doc2ctx/releases/tag/v0.2.0

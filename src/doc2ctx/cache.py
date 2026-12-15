@@ -1,4 +1,4 @@
-"""Content-hash cache stored in ``<project>/.doc2md/cache.json``."""
+"""Content-hash cache stored in ``<project>/.doc2ctx/cache.json``."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import __version__
 
-CACHE_DIR = ".doc2md"
+CACHE_DIR = ".doc2ctx"
 CACHE_FILE = "cache.json"
 CACHE_VERSION = 1
 CHUNK = 1024 * 1024
@@ -35,7 +35,7 @@ def cache_path(root: Path) -> Path:
 
 def cache_config(model: str, pdf_engine: str, split: bool = False) -> dict:
     return {
-        "doc2md": __version__,
+        "doc2ctx": __version__,
         "model": model,
         "pdf_engine": pdf_engine,
         "split": split,
@@ -215,7 +215,7 @@ def load_matching_cache(root: Path, model: str, pdf_engine: str) -> Cache:
 
 
 def delete_owned_output(root: Path, rel_output: str) -> None:
-    """Delete a converted file only when it lives inside ``.doc2md``."""
+    """Delete a converted file only when it lives inside ``.doc2ctx``."""
     doc_dir = cache_dir(root)
     target = (root / rel_output).resolve()
     if doc_dir in target.parents and target.is_file():

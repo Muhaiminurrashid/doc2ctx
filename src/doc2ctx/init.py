@@ -1,16 +1,16 @@
-"""Add the doc2md instruction block to AGENTS.md and CLAUDE.md."""
+"""Add the doc2ctx instruction block to AGENTS.md and CLAUDE.md."""
 
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
-BEGIN = "<!-- doc2md:begin -->"
-END = "<!-- doc2md:end -->"
+BEGIN = "<!-- doc2ctx:begin -->"
+END = "<!-- doc2ctx:end -->"
 BLOCK = f"""{BEGIN}
 ## Pre-converted documents
 
-Documents are pre-converted in .doc2md/. Read INDEX.md first and open only the sections you need. Never write scripts to parse PDFs/PPTX/DOCX yourself. If a new document appears, run `doc2md sync .`.
+Documents are pre-converted in .doc2ctx/. Read INDEX.md first and open only the sections you need. Never write scripts to parse PDFs/PPTX/DOCX yourself. If a new document appears, run `doc2ctx sync .`.
 {END}"""
 
 TARGETS = ("AGENTS.md", "CLAUDE.md")

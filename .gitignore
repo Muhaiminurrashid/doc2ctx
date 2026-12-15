@@ -13,7 +13,7 @@ dist/
 venv/
 
 # Tool output
-.doc2md/
+.doc2ctx/
 
 # Editors / OS
 .DS_Store
