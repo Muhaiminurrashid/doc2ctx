@@ -159,6 +159,52 @@ def test_init_split_flag(tmp_path, docx_factory, runner) -> None:
     assert cache.config["split"] is True
 
 
+def test_init_preserves_split_when_model_changes(
+    tmp_path, docx_factory, runner
+) -> None:
+    docx_factory(tmp_path / "sample.docx", title=None, sections=("Alpha", "Beta"))
+    sync = runner.invoke(app, ["sync", str(tmp_path), "--split"])
+    assert sync.exit_code == 0
+
+    result = runner.invoke(app, ["init", str(tmp_path), "--model", "other-model"])
+
+    assert result.exit_code == 0
+    assert (tmp_path / ".doc2ctx" / "sample-01-alpha.md").exists()
+    assert not (tmp_path / ".doc2ctx" / "sample.md").exists()
+    cache = load_cache(tmp_path, cache_config("other-model", "auto", split=True))
+    assert cache.config["split"] is True
+
+
+def test_init_preserves_split_when_pdf_engine_changes(
+    tmp_path, docx_factory, runner
+) -> None:
+    docx_factory(tmp_path / "sample.docx", title=None, sections=("Alpha", "Beta"))
+    sync = runner.invoke(app, ["sync", str(tmp_path), "--split"])
+    assert sync.exit_code == 0
+
+    result = runner.invoke(app, ["init", str(tmp_path), "--pdf-engine", "markitdown"])
+
+    assert result.exit_code == 0
+    assert (tmp_path / ".doc2ctx" / "sample-01-alpha.md").exists()
+    assert not (tmp_path / ".doc2ctx" / "sample.md").exists()
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "markitdown", split=True))
+    assert cache.config["split"] is True
+
+
+def test_init_infers_unsplit_after_model_change(tmp_path, docx_factory, runner) -> None:
+    docx_factory(tmp_path / "sample.docx", title=None, sections=("Alpha", "Beta"))
+    sync = runner.invoke(app, ["sync", str(tmp_path)])
+    assert sync.exit_code == 0
+
+    result = runner.invoke(app, ["init", str(tmp_path), "--model", "other-model"])
+
+    assert result.exit_code == 0
+    assert (tmp_path / ".doc2ctx" / "sample.md").exists()
+    assert not (tmp_path / ".doc2ctx" / "sample-01-alpha.md").exists()
+    cache = load_cache(tmp_path, cache_config("other-model", "auto"))
+    assert cache.config["split"] is False
+
+
 def test_init_no_split_flag_replaces_parts(tmp_path, docx_factory, runner) -> None:
     docx_factory(tmp_path / "sample.docx", title=None, sections=("Alpha", "Beta"))
     sync = runner.invoke(app, ["sync", str(tmp_path), "--split"])

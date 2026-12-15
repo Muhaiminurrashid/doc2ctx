@@ -171,6 +171,59 @@ def test_load_matching_cache_finds_split_config(tmp_path: Path) -> None:
     assert "a.docx" in loaded.entries
 
 
+def test_load_matching_cache_preserves_split_when_model_differs(
+    tmp_path: Path,
+) -> None:
+    config = cache_config("gpt-4o", "auto", split=True)
+    cache = Cache(root=tmp_path, config=config)
+    cache.entries["a.docx"] = _entry(
+        split=True,
+        parts=[CachePart(output=".doc2ctx/a-01.md", title="A")],
+    )
+    save_cache(cache)
+
+    loaded = load_matching_cache(tmp_path, "other-model", "auto")
+
+    assert not loaded.config_matches
+    assert loaded.stored_config["split"] is True
+    assert loaded.config["split"] is True
+    assert "a.docx" in loaded.entries
+
+
+def test_load_matching_cache_preserves_split_when_pdf_engine_differs(
+    tmp_path: Path,
+) -> None:
+    config = cache_config("gpt-4o", "auto", split=True)
+    cache = Cache(root=tmp_path, config=config)
+    cache.entries["a.docx"] = _entry(
+        split=True,
+        parts=[CachePart(output=".doc2ctx/a-01.md", title="A")],
+    )
+    save_cache(cache)
+
+    loaded = load_matching_cache(tmp_path, "gpt-4o", "markitdown")
+
+    assert not loaded.config_matches
+    assert loaded.config["split"] is True
+    assert "a.docx" in loaded.entries
+
+
+def test_load_matching_cache_preserves_unsplit_when_model_differs(
+    tmp_path: Path,
+) -> None:
+    config = cache_config("gpt-4o", "auto")
+    cache = Cache(root=tmp_path, config=config)
+    cache.entries["a.docx"] = _entry()
+    save_cache(cache)
+
+    loaded = load_matching_cache(tmp_path, "other-model", "auto")
+
+    assert not loaded.config_matches
+    assert loaded.stored_config["split"] is False
+    assert loaded.config["split"] is False
+    assert "a.docx" in loaded.entries
+
+
 def test_delete_owned_output_only_inside_cache_dir(tmp_path: Path) -> None:
     inside = tmp_path / ".doc2ctx" / "a.md"
     inside.parent.mkdir()

@@ -122,6 +122,7 @@ class CacheEntry:
 class Cache:
     root: Path
     config: dict
+    stored_config: dict = field(default_factory=dict)
     entries: dict[str, CacheEntry] = field(default_factory=dict)
     last_run: dict = field(default_factory=dict)
     config_matches: bool = True
@@ -171,6 +172,7 @@ def load_cache(root: Path, config: dict) -> Cache:
     return Cache(
         root=root.resolve(),
         config=config,
+        stored_config=stored_config,
         entries=entries,
         last_run=data.get("last_run") or {},
         config_matches=stored_config == config,
@@ -203,15 +205,11 @@ def save_cache(cache: Cache) -> None:
 
 
 def load_matching_cache(root: Path, model: str, pdf_engine: str) -> Cache:
-    """Load the cache whose config (split on/off) matches this project."""
-    fallback: Cache | None = None
-    for split in (False, True):
-        cache = load_cache(root, cache_config(model, pdf_engine, split))
-        if fallback is None:
-            fallback = cache
-        if cache.config_matches and cache.entries:
-            return cache
-    return fallback or load_cache(root, cache_config(model, pdf_engine))
+    """Load the cache, preserving its stored split mode when possible."""
+    cache = load_cache(root, cache_config(model, pdf_engine))
+    if cache.stored_config.get("split"):
+        return load_cache(root, cache_config(model, pdf_engine, split=True))
+    return cache
 
 
 def delete_owned_output(root: Path, rel_output: str) -> None:
