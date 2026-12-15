@@ -64,7 +64,7 @@ jobs:
           /tmp/doc2ctx-wheel/bin/python -m pip install --upgrade pip
           /tmp/doc2ctx-wheel/bin/python -m pip install dist/*.whl
           /tmp/doc2ctx-wheel/bin/doc2ctx --help
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
