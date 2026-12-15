@@ -59,9 +59,7 @@ def test_drops_junk_and_empty_pages() -> None:
 
 
 def test_merges_broken_lines_and_collapses_list_gaps() -> None:
-    pages = [
-        Page(1, "This sentence is\ncontinued on the next line.\n\n- One\n\n- Two")
-    ]
+    pages = [Page(1, "This sentence is\ncontinued on the next line.\n\n- One\n\n- Two")]
 
     cleaned, _ = clean_pages(pages)
     text = cleaned[0].markdown

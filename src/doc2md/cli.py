@@ -43,7 +43,9 @@ def _print_totals(raw: int, clean: int) -> None:
         f"Saved:               {_format_tokens(saved_tokens)} tokens "
         f"({saved_percent:.0f}%)"
     )
-    typer.echo("Note: counts are approximate. Native upload cost varies by AI provider.")
+    typer.echo(
+        "Note: counts are approximate. Native upload cost varies by AI provider."
+    )
 
 
 def _print_batch(report: BatchReport) -> None:
@@ -117,7 +119,7 @@ def convert(
         )
     except ConversionError as exc:
         typer.echo(f"warning: skipped {path.name}: {exc}", err=True)
-        raise typer.Exit(1)
+        raise typer.Exit(1) from exc
 
     saved = savings(result.raw_tokens, result.clean_tokens)
     target = f"{len(result.parts)} parts" if result.parts else result.output.name
@@ -275,9 +277,7 @@ def summary(
     )
 
 
-def _summary_folder(
-    root: Path, *, pdf_engine: str, model: str, verbose: bool
-) -> None:
+def _summary_folder(root: Path, *, pdf_engine: str, model: str, verbose: bool) -> None:
     root = root.resolve()
     cache = load_matching_cache(root, model, pdf_engine)
 
@@ -305,9 +305,7 @@ def _summary_folder(
         try:
             results.append(analyze_file(path, pdf_engine=pdf_engine, model=model))
         except ConversionError as exc:
-            typer.echo(
-                f"warning: skipped {path.relative_to(root)}: {exc}", err=True
-            )
+            typer.echo(f"warning: skipped {path.relative_to(root)}: {exc}", err=True)
 
     if not results:
         typer.echo("error: no documents found", err=True)

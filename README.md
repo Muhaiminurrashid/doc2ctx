@@ -1,5 +1,9 @@
 # doc2md
 
+[![CI](https://github.com/Muhaiminurrashid/doc2md-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Muhaiminurrashid/doc2md-cli/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+
 Convert PDF, PPTX and DOCX documents into clean, token-efficient Markdown for
 AI assistants and coding agents.
 
@@ -11,11 +15,20 @@ source .venv/bin/activate
 pip install -e .
 ```
 
-For development (adds pytest):
+For development (adds pytest and Ruff):
 
 ```bash
 pip install -e ".[dev]"
 ```
+
+Install directly from GitHub:
+
+```bash
+pip install "git+https://github.com/Muhaiminurrashid/doc2md-cli.git"
+```
+
+The `doc2md` distribution is currently released through GitHub rather than
+PyPI.
 
 ## Usage
 
@@ -120,18 +133,29 @@ Converted Markdown is normalised automatically:
 the percentage saved. Counts are approximate (`~`), because different models
 tokenize differently; use `--model` to pick the tiktoken encoding.
 
-## Tests
+## Development
 
 ```bash
+pip install -e ".[dev,release]"
+
+ruff check .
+ruff format --check .
 pytest -q
+
+python -m build
+twine check dist/*
 ```
 
-The suite generates its own DOCX/PPTX/PDF fixtures, so it needs no network or
-LibreOffice installation.
+The test suite generates its own DOCX/PPTX/PDF fixtures, so it needs no network
+or LibreOffice installation.
 
 ## Status
 
-Step 5: single-file and folder conversion, cleaning, token reporting,
+Version 0.2.0: single-file and folder conversion, cleaning, token reporting,
 content-hash cache, `sync`, `INDEX.md`, `init`, `--split`, `--combine` and an
 automated pytest suite covering extraction, cleaning, splitting, caching,
 sync/init and the CLI.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

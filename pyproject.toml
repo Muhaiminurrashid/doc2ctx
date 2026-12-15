@@ -1,13 +1,30 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "doc2md"
-version = "0.1.0"
+version = "0.2.0"
 description = "Convert PDF, PPTX and DOCX into clean, token-efficient Markdown for AI use"
 readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "doc2md-cli contributors" }]
+keywords = ["pdf", "pptx", "docx", "markdown", "llm", "ai", "cli"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Text Processing :: Markup :: Markdown",
+    "Topic :: Utilities",
+]
 dependencies = [
     "typer>=0.12",
     "tiktoken>=0.7",
@@ -18,13 +35,30 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.8"]
+release = ["build>=1.2", "twine>=5"]
 
 [project.scripts]
 doc2md = "doc2md.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/Muhaiminurrashid/doc2md-cli"
+Repository = "https://github.com/Muhaiminurrashid/doc2md-cli"
+Issues = "https://github.com/Muhaiminurrashid/doc2md-cli/issues"
+Changelog = "https://github.com/Muhaiminurrashid/doc2md-cli/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/doc2md/cli.py" = ["B008"]

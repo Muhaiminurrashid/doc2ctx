@@ -10,7 +10,7 @@ from doc2md.batch import (
     plan_outputs_beside,
     sync_folder,
 )
-from doc2md.cache import load_cache, cache_config
+from doc2md.cache import cache_config, load_cache
 
 
 def test_plan_outputs_beside_disambiguates_collisions(tmp_path: Path) -> None:
@@ -38,7 +38,9 @@ def test_plan_outputs_disambiguates_inside_cache(tmp_path: Path) -> None:
     assert mapping[tmp_path / "a.docx"] == ".doc2md/a.docx.md"
 
 
-def test_convert_folder_writes_beside_sources(tmp_path, docx_factory, pptx_factory) -> None:
+def test_convert_folder_writes_beside_sources(
+    tmp_path, docx_factory, pptx_factory
+) -> None:
     docx_factory(tmp_path / "a.docx")
     pptx_factory(tmp_path / "slides" / "b.pptx")
 
@@ -149,15 +151,11 @@ def test_sync_detects_changed_and_removed_sources(tmp_path, docx_factory) -> Non
     report = sync_folder(tmp_path)
     assert report.counts["removed"] == 1
     assert not (tmp_path / ".doc2md" / "a.md").exists()
-    assert "a.docx" not in load_cache(
-        tmp_path, cache_config("gpt-4o", "auto")
-    ).entries
+    assert "a.docx" not in load_cache(tmp_path, cache_config("gpt-4o", "auto")).entries
 
 
 def test_sync_split_parts_index_and_cache(tmp_path, docx_factory) -> None:
-    docx_factory(
-        tmp_path / "a.docx", title=None, sections=("Alpha", "Beta", "Gamma")
-    )
+    docx_factory(tmp_path / "a.docx", title=None, sections=("Alpha", "Beta", "Gamma"))
 
     report = sync_folder(tmp_path, split=True)
     index = (tmp_path / ".doc2md" / "INDEX.md").read_text(encoding="utf-8")
@@ -185,7 +183,9 @@ def test_sync_switches_between_split_and_unsplit(tmp_path, docx_factory) -> None
     assert (tmp_path / ".doc2md" / "a-01-alpha.md").exists()
 
 
-def test_sync_combine_includes_all_sources(tmp_path, docx_factory, pptx_factory) -> None:
+def test_sync_combine_includes_all_sources(
+    tmp_path, docx_factory, pptx_factory
+) -> None:
     docx_factory(tmp_path / "a.docx")
     pptx_factory(tmp_path / "b.pptx")
 

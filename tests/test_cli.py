@@ -28,9 +28,7 @@ def test_convert_folder(tmp_path, docx_factory, pptx_factory, runner) -> None:
     assert (tmp_path / "b.md").exists()
 
 
-def test_convert_folder_split_combine_verbose(
-    tmp_path, docx_factory, runner
-) -> None:
+def test_convert_folder_split_combine_verbose(tmp_path, docx_factory, runner) -> None:
     docx_factory(tmp_path / "a.docx", title=None, sections=("Alpha", "Beta"))
 
     result = runner.invoke(

@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to this project are documented here.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.0] - 2026-12-16
+
+### Added
+
+- Convert single files or folders of PDF, PPTX and DOCX documents to Markdown
+  or plain text.
+- Optional legacy `.ppt` and `.doc` conversion through LibreOffice.
+- Markdown cleaning: bullet glyphs, repeated headers/footers, page numbers,
+  junk pages, broken lines, list gaps and duplicate content.
+- Approximate raw-versus-clean token reports through `doc2md summary`.
+- Project mode with content-hash cache, `.doc2md/` output, `sync`, and
+  `INDEX.md`.
+- `doc2md init` to add instructions to `AGENTS.md` and `CLAUDE.md`.
+- `--split` for heading-based parts and `--combine` for a single course file.
+- Split-aware cache entries, index rows and stale-output cleanup.
+- Pytest suite covering discovery, extraction, cleaning, splitting, pipeline,
+  cache, sync, init and CLI behavior.
+- GitHub Actions CI, release workflow, MIT license and package metadata.
+
+### Fixed
+
+- Ignore Markdown headings inside fenced code blocks when splitting.
+- Preserve split output and cache entries when a changed source fails
+  reconversion.
+- Remove stale combined course files when a folder no longer has documents.
+
+### Changed
+
+- Bump the package version from `0.1.0` to `0.2.0`.
+- Existing `0.1.0` caches are invalidated once and documents are reconverted.
+
+[0.2.0]: https://github.com/Muhaiminurrashid/doc2md-cli/releases/tag/v0.2.0
