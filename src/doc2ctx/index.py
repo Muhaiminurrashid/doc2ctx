@@ -7,8 +7,8 @@ from datetime import datetime
 from pathlib import Path
 
 from .cache import CACHE_DIR, Cache
+from .split import iter_headings
 
-HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 EMPHASIS = re.compile(r"(?:\*\*|__|\*|_)(.+?)(?:\*\*|__|\*|_)")
 TITLE = "# Document Index"
 
@@ -16,9 +16,8 @@ TITLE = "# Document Index"
 def top_headings(markdown: str) -> list[str]:
     """Return headings at the highest level present (H1, else H2, ...)."""
     found: list[tuple[int, str]] = []
-    for match in HEADING.finditer(markdown):
-        level = len(match.group(1))
-        text = EMPHASIS.sub(r"\1", match.group(2)).strip()
+    for _, level, raw in iter_headings(markdown):
+        text = EMPHASIS.sub(r"\1", raw).strip()
         text = re.sub(r"\s+", " ", text)
         if text:
             found.append((level, text))
@@ -29,7 +28,9 @@ def top_headings(markdown: str) -> list[str]:
 
 
 def _cell(text: str) -> str:
-    return text.replace("|", "\\|").replace("\n", " ").strip()
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    escaped = normalized.replace("\\", "\\\\").replace("|", "\\|")
+    return escaped.replace("\n", " ").strip()
 
 
 def _link(output: str) -> str:
@@ -78,7 +79,7 @@ def rebuild_index(root: Path, cache: Cache) -> Path:
                     + " | ".join(
                         [
                             f"`{_cell(rel)}` ({position}/{total})",
-                            _link(part.output),
+                            _cell(_link(part.output)),
                             str(part.pages) if part.pages else "—",
                             f"~{part.tokens:,}",
                             _cell(part.title),
@@ -94,7 +95,7 @@ def rebuild_index(root: Path, cache: Cache) -> Path:
             + " | ".join(
                 [
                     f"`{_cell(rel)}`",
-                    _link(entry.output),
+                    _cell(_link(entry.output)),
                     str(entry.pages),
                     f"~{entry.clean_tokens:,}",
                     _cell(headings),
@@ -104,5 +105,6 @@ def rebuild_index(root: Path, cache: Cache) -> Path:
         )
 
     path = root / CACHE_DIR / "INDEX.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path

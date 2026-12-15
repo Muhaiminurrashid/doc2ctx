@@ -5,6 +5,7 @@ from __future__ import annotations
 from doc2ctx.split import (
     combine_markdown,
     count_pages,
+    iter_headings,
     part_filename,
     slugify,
     split_sections,
@@ -64,6 +65,16 @@ def test_headings_inside_code_fences_do_not_split() -> None:
     sections = split_sections(markdown)
 
     assert [section.title for section in sections] == ["Alpha", "Beta"]
+
+
+def test_iter_headings_skips_fenced_code() -> None:
+    markdown = "# A\n```\n# no\n```\n## B\n~~~\n## no\n~~~\n### C"
+
+    assert [(level, text) for _, level, text in iter_headings(markdown)] == [
+        (1, "A"),
+        (2, "B"),
+        (3, "C"),
+    ]
 
 
 def test_slugify_and_part_filename() -> None:
