@@ -23,18 +23,49 @@ pip install -e ".[dev]"
 # Convert one file next to the original
 doc2md convert slides.pdf
 
+# Convert every supported file in a folder (recursively), next to each source
+doc2md convert course/
+
 # Plain text output
 doc2md convert slides.pdf --text
 
 # Show warnings and cleaning details (scanned PDFs, removed pages, etc.)
 doc2md convert slides.pdf --verbose
 
-# Report raw versus clean token counts for several files
+# Project mode: convert into .doc2md/, cache unchanged files, write INDEX.md
+doc2md sync course/
+
+# Report raw versus clean token counts for files or a synced folder
 doc2md summary slides.pdf handout.docx recording.pptx --verbose
+doc2md summary course/
 ```
 
 Output is written as `<name>.md` (or `<name>.txt`) beside the source file.
-Nothing is printed to the console except a short summary line.
+`doc2md sync` writes to `<folder>/.doc2md/` and prints one summary line.
+Nothing else is printed to the console unless `--verbose` is used.
+
+### Project mode
+
+`doc2md sync <folder>`:
+
+1. finds PDF, PPTX, DOCX, PPT and DOC files recursively;
+2. hashes each file and skips unchanged ones;
+3. converts new or changed files into `.doc2md/<relative path>.md`;
+4. removes entries and outputs for deleted sources;
+5. writes `.doc2md/cache.json` and `.doc2md/INDEX.md`;
+6. prints a short line such as
+   `sync: 12 converted, 7 cached, 1 removed, 0 failed -> .doc2md/`.
+
+`INDEX.md` lists every converted document with its source path, converted path,
+page/slide count, clean token count and top-level headings. Agents should read
+`INDEX.md` first and open only the documents they need.
+
+Cache invalidation uses the file content hash plus the doc2md version, token
+model and PDF engine. Failed conversions keep their previous output and are
+retried on the next sync.
+
+`doc2md summary <folder>` reads the cache instead of re-parsing documents. If
+no cache exists it analyses the folder directly.
 
 ### Cleaning
 
@@ -56,5 +87,6 @@ tokenize differently; use `--model` to pick the tiktoken encoding.
 
 ## Status
 
-Step 2: single-file conversion plus cleaning and token reporting.
-Folder mode, caching, `sync`, `init`, splitting and combining arrive later.
+Step 3: single-file and folder conversion, cleaning, token reporting,
+content-hash cache, `sync` and `INDEX.md`. `init`, splitting and combining
+arrive later.
