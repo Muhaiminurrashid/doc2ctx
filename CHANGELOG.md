@@ -5,12 +5,27 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-16
+
+### Added
+
+- `--force` for `convert` to overwrite existing output files explicitly.
+- Direct test coverage for `INDEX.md` generation.
 
 ### Fixed
 
-- Prevent `convert` from overwriting existing output files unless `--force`
-  is passed.
+- Prevent `convert` from overwriting existing output files by default, reserve
+  combined output paths, and return nonzero when folder conversions fail.
+- Ignore Markdown headings inside fenced code blocks in `INDEX.md`, and escape
+  table cells and links safely.
+- Preserve the cached split mode when `init` runs with a different model or PDF
+  engine.
+
+### Changed
+
+- Update GitHub Actions to `actions/checkout@v7`,
+  `actions/setup-python@v7` and `actions/upload-artifact@v7`.
+- Document release-based installation and public project guidance.
 
 ## [0.2.0] - 2026-12-16
 
@@ -46,5 +61,5 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Rename the project, distribution, CLI command and cache directory from
   `doc2md`/`.doc2md` to `doc2ctx`/`.doc2ctx`. Old caches are not read.
 
-[Unreleased]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.2.0...HEAD
+[0.3.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Muhaiminurrashid/doc2ctx/releases/tag/v0.2.0
