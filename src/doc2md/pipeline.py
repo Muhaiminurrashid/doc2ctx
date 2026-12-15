@@ -51,6 +51,7 @@ def _build(
     warnings = list(extraction.warnings)
     if write:
         if markdown.strip():
+            destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(markdown, encoding="utf-8")
         else:
             warnings.append("no text extracted; nothing written")
