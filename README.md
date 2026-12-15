@@ -47,6 +47,9 @@ doc2ctx convert slides.pdf --text
 # Show warnings and cleaning details (scanned PDFs, removed pages, etc.)
 doc2ctx convert slides.pdf --verbose
 
+# Overwrite existing output files
+doc2ctx convert slides.pdf --force
+
 # Project mode: convert into .doc2ctx/, cache unchanged files, write INDEX.md
 doc2ctx sync course/
 

@@ -5,6 +5,13 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Prevent `convert` from overwriting existing output files unless `--force`
+  is passed.
+
 ## [0.2.0] - 2026-12-16
 
 ### Added
@@ -39,4 +46,5 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Rename the project, distribution, CLI command and cache directory from
   `doc2md`/`.doc2md` to `doc2ctx`/`.doc2ctx`. Old caches are not read.
 
+[Unreleased]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/Muhaiminurrashid/doc2ctx/releases/tag/v0.2.0

@@ -16,6 +16,20 @@ def test_convert_single_file(tmp_path, docx_factory, runner) -> None:
     assert (tmp_path / "sample.md").exists()
 
 
+def test_convert_requires_force_to_overwrite(tmp_path, docx_factory, runner) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+    output = tmp_path / "sample.md"
+    output.write_text("keep", encoding="utf-8")
+
+    refused = runner.invoke(app, ["convert", str(source)])
+    forced = runner.invoke(app, ["convert", str(source), "--force"])
+
+    assert refused.exit_code == 1
+    assert "output exists" in refused.output
+    assert forced.exit_code == 0
+    assert "Sample Document" in output.read_text(encoding="utf-8")
+
+
 def test_convert_folder(tmp_path, docx_factory, pptx_factory, runner) -> None:
     docx_factory(tmp_path / "a.docx")
     pptx_factory(tmp_path / "b.pptx")
@@ -25,6 +39,20 @@ def test_convert_folder(tmp_path, docx_factory, pptx_factory, runner) -> None:
     assert result.exit_code == 0
     assert "2 converted" in result.output
     assert (tmp_path / "a.md").exists()
+    assert (tmp_path / "b.md").exists()
+
+
+def test_convert_folder_exits_nonzero_on_partial_failure(
+    tmp_path, docx_factory, runner
+) -> None:
+    docx_factory(tmp_path / "a.docx")
+    docx_factory(tmp_path / "b.docx")
+    (tmp_path / "a.md").write_text("keep", encoding="utf-8")
+
+    result = runner.invoke(app, ["convert", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "a.docx: output exists" in result.output
     assert (tmp_path / "b.md").exists()
 
 

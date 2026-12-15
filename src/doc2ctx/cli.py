@@ -78,6 +78,9 @@ def convert(
     combine: bool = typer.Option(
         False, "--combine", help="Also merge folder output into course.md."
     ),
+    force: bool = typer.Option(
+        False, "--force", help="Overwrite existing output files."
+    ),
     verbose: bool = typer.Option(False, "--verbose", help="Show warnings and details."),
 ) -> None:
     """Convert a document, or every document in a folder."""
@@ -96,6 +99,7 @@ def convert(
             model=model,
             split=split,
             combine=combine,
+            force=force,
         )
         empty = report.counts["empty"]
         extra = f", combined {report.combined.name}" if report.combined else ""
@@ -105,7 +109,10 @@ def convert(
         )
         if verbose:
             _print_batch(report)
-        if report.failed and not report.converted:
+        elif report.failed:
+            for warning in report.warnings:
+                typer.echo(f"  warning: {warning}", err=True)
+        if report.failed:
             raise typer.Exit(1)
         return
 
@@ -116,6 +123,7 @@ def convert(
             pdf_engine=pdf_engine,
             model=model,
             split=split,
+            force=force,
         )
     except ConversionError as exc:
         typer.echo(f"warning: skipped {path.name}: {exc}", err=True)

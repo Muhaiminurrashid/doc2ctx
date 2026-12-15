@@ -38,6 +38,17 @@ def test_plan_outputs_disambiguates_inside_cache(tmp_path: Path) -> None:
     assert mapping[tmp_path / "a.docx"] == ".doc2ctx/a.docx.md"
 
 
+def test_plan_outputs_beside_avoids_reserved_and_duplicate_names(
+    tmp_path: Path,
+) -> None:
+    files = [tmp_path / "course.docx", tmp_path / "course.docx.pdf"]
+
+    mapping = plan_outputs_beside(files, reserved={tmp_path / "course.md"})
+
+    assert len(set(mapping.values())) == len(files)
+    assert tmp_path / "course.md" not in mapping.values()
+
+
 def test_convert_folder_writes_beside_sources(
     tmp_path, docx_factory, pptx_factory
 ) -> None:
@@ -77,6 +88,56 @@ def test_convert_folder_combine_plain_text(tmp_path, docx_factory) -> None:
     assert "<!--" not in combined
 
 
+def test_convert_folder_combine_reserves_course_output(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "course.docx")
+
+    report = convert_folder(tmp_path, combine=True)
+
+    combined = (tmp_path / "course.md").read_text(encoding="utf-8")
+    assert report.combined == tmp_path / "course.md"
+    assert (tmp_path / "course.docx.md").exists()
+    assert "<!-- source: course.docx -->" in combined
+
+
+def test_convert_folder_combine_requires_force(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    course = tmp_path / "course.md"
+    course.write_text("keep", encoding="utf-8")
+
+    report = convert_folder(tmp_path, combine=True)
+
+    assert report.failed == 1
+    assert report.combined is None
+    assert course.read_text(encoding="utf-8") == "keep"
+    assert (tmp_path / "a.md").exists()
+
+
+def test_convert_folder_combine_preserves_output_after_failure(
+    tmp_path, docx_factory
+) -> None:
+    docx_factory(tmp_path / "a.docx")
+    (tmp_path / "a.md").write_text("keep", encoding="utf-8")
+    course = tmp_path / "course.md"
+    course.write_text("old", encoding="utf-8")
+
+    report = convert_folder(tmp_path, combine=True)
+
+    assert report.failed == 1
+    assert report.combined is None
+    assert course.read_text(encoding="utf-8") == "old"
+
+
+def test_convert_folder_combine_force_overwrites(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    course = tmp_path / "course.md"
+    course.write_text("old", encoding="utf-8")
+
+    report = convert_folder(tmp_path, combine=True, force=True)
+
+    assert report.combined == course
+    assert "<!-- source: a.docx -->" in course.read_text(encoding="utf-8")
+
+
 def test_convert_folder_split_writes_parts(tmp_path, docx_factory) -> None:
     docx_factory(tmp_path / "a.docx", title=None, sections=("Alpha", "Beta"))
 
@@ -86,6 +147,20 @@ def test_convert_folder_split_writes_parts(tmp_path, docx_factory) -> None:
     assert not (tmp_path / "a.md").exists()
     assert (tmp_path / "a-01-alpha.md").exists()
     assert (tmp_path / "a-02-beta.md").exists()
+
+
+def test_convert_folder_reports_existing_output(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    docx_factory(tmp_path / "b.docx")
+    existing = tmp_path / "a.md"
+    existing.write_text("keep", encoding="utf-8")
+
+    report = convert_folder(tmp_path)
+
+    assert report.failed == 1
+    assert report.converted == 1
+    assert existing.read_text(encoding="utf-8") == "keep"
+    assert (tmp_path / "b.md").exists()
 
 
 def test_convert_folder_empty_document(tmp_path, docx_factory) -> None:

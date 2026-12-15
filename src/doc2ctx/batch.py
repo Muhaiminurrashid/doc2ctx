@@ -96,14 +96,27 @@ class BatchReport:
         return self.counts["cached"]
 
 
-def plan_outputs_beside(files: list[Path], as_text: bool = False) -> dict[Path, Path]:
+def plan_outputs_beside(
+    files: list[Path],
+    as_text: bool = False,
+    reserved: set[Path] | None = None,
+) -> dict[Path, Path]:
     """Map each source to a unique output next to it."""
     suffix = ".txt" if as_text else ".md"
-    mapping = {source: source.with_suffix(suffix) for source in files}
-    counts = Counter(mapping.values())
-    for source, output in list(mapping.items()):
-        if counts[output] > 1:
-            mapping[source] = source.parent / f"{source.name}{suffix}"
+    used = set(reserved or ())
+    initial = {source: source.with_suffix(suffix) for source in files}
+    counts = Counter(initial.values())
+    mapping: dict[Path, Path] = {}
+    for source in files:
+        output = initial[source]
+        if counts[output] > 1 or output in used:
+            output = source.parent / f"{source.name}{suffix}"
+        counter = 2
+        while output in used:
+            output = source.parent / f"{source.name}-{counter}{suffix}"
+            counter += 1
+        mapping[source] = output
+        used.add(output)
     return mapping
 
 
@@ -132,12 +145,20 @@ def convert_folder(
     model: str = DEFAULT_MODEL,
     split: bool = False,
     combine: bool = False,
+    force: bool = False,
 ) -> BatchReport:
     """Convert every supported file, writing output beside each source."""
     root = root.resolve()
     report = BatchReport(root=root)
     files = iter_documents(root)
-    outputs = plan_outputs_beside(files, as_text=as_text)
+    combined_destination = (
+        root / ("course.txt" if as_text else "course.md") if combine else None
+    )
+    outputs = plan_outputs_beside(
+        files,
+        as_text=as_text,
+        reserved={combined_destination} if combined_destination else None,
+    )
     combined_chunks: list[tuple[str, str]] = []
 
     for source in files:
@@ -149,6 +170,7 @@ def convert_folder(
                 model=model,
                 output=outputs[source],
                 split=split,
+                force=force,
             )
         except ConversionError as exc:
             report.counts["failed"] += 1
@@ -171,15 +193,26 @@ def convert_folder(
         )
         combined_chunks.append((source.relative_to(root).as_posix(), result.markdown))
 
-    if combine:
-        destination = root / ("course.txt" if as_text else "course.md")
-        if combined_chunks:
-            destination.write_text(
-                combine_markdown(combined_chunks, plain=as_text), encoding="utf-8"
+    if combine and combined_destination is not None:
+        if report.failed and not force:
+            report.warnings.append(
+                f"{combined_destination.name}: combine skipped after conversion "
+                "failures; use --force to overwrite"
             )
-            report.combined = destination
-        else:
-            destination.unlink(missing_ok=True)
+        elif combined_chunks:
+            if combined_destination.exists() and not force:
+                report.counts["failed"] += 1
+                report.warnings.append(
+                    f"{combined_destination.name}: output exists; "
+                    "use --force to overwrite"
+                )
+            else:
+                combined_destination.write_text(
+                    combine_markdown(combined_chunks, plain=as_text), encoding="utf-8"
+                )
+                report.combined = combined_destination
+        elif not report.failed:
+            combined_destination.unlink(missing_ok=True)
 
     return report
 
@@ -227,6 +260,7 @@ def sync_folder(
                 pdf_engine=pdf_engine,
                 model=model,
                 split=split,
+                force=True,
             )
         except ConversionError as exc:
             report.counts["failed"] += 1

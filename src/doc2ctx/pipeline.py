@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .cleaning import CleaningStats, clean_markdown, clean_pages, to_plain_text
 from .extractors import extract
-from .model import Extraction
+from .model import ConversionError, Extraction
 from .render import render_pages
 from .split import Section, count_pages, part_filename, split_sections
 from .tokens import DEFAULT_MODEL, count_tokens
@@ -42,6 +42,15 @@ def output_path_for(source: Path, as_text: bool = False) -> Path:
     return source.with_suffix(".txt" if as_text else ".md")
 
 
+def _check_overwrites(paths: list[Path], *, force: bool) -> None:
+    if force:
+        return
+    conflicts = [path for path in paths if path.exists()]
+    if conflicts:
+        joined = ", ".join(str(path) for path in conflicts)
+        raise ConversionError(f"output exists: {joined}; use --force to overwrite")
+
+
 def _build(
     source: Path,
     *,
@@ -51,6 +60,7 @@ def _build(
     output: Path | None,
     write: bool,
     split: bool,
+    force: bool = False,
 ) -> ConversionResult:
     extraction = extract(source, pdf_engine=pdf_engine)
     pages, stats = clean_pages(extraction.pages, extraction.label)
@@ -71,14 +81,19 @@ def _build(
         if not markdown.strip():
             warnings.append("no text extracted; nothing written")
         else:
+            part_targets: list[tuple[Section, Path]] = []
+            for index, section in enumerate(sections, start=1):
+                filename = part_filename(
+                    destination.stem, index, section.title, destination.suffix
+                )
+                part_targets.append((section, destination.parent / filename))
+            targets = [destination, *(path for _, path in part_targets)]
+            _check_overwrites(targets, force=force)
+
             destination.parent.mkdir(parents=True, exist_ok=True)
-            if sections:
+            if part_targets:
                 destination.unlink(missing_ok=True)
-                for index, section in enumerate(sections, start=1):
-                    filename = part_filename(
-                        destination.stem, index, section.title, destination.suffix
-                    )
-                    part_path = destination.parent / filename
+                for section, part_path in part_targets:
                     part_markdown = clean_markdown(section.markdown)
                     part_path.write_text(part_markdown, encoding="utf-8")
                     parts.append(
@@ -113,6 +128,7 @@ def convert_file(
     model: str = DEFAULT_MODEL,
     output: Path | None = None,
     split: bool = False,
+    force: bool = False,
 ) -> ConversionResult:
     return _build(
         source,
@@ -122,6 +138,7 @@ def convert_file(
         output=output,
         write=True,
         split=split,
+        force=force,
     )
 
 
