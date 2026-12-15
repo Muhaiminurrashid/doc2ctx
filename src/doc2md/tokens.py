@@ -25,7 +25,7 @@ def count_tokens(text: str, model: str = DEFAULT_MODEL) -> int:
 
 
 def savings(raw: int, clean: int) -> float:
-    """Percentage of tokens removed (0 when nothing was extracted)."""
+    """Percentage of tokens removed; negative when output grew."""
     if raw <= 0:
         return 0.0
-    return max(0.0, (raw - clean) / raw * 100.0)
+    return (raw - clean) / raw * 100.0
