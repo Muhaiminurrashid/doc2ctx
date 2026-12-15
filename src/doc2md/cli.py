@@ -7,8 +7,9 @@ from pathlib import Path
 import typer
 
 from .batch import BatchReport, convert_folder, sync_folder
-from .cache import cache_config, load_cache
+from .cache import load_matching_cache
 from .discovery import iter_documents
+from .init import update_instructions
 from .model import ConversionError
 from .pipeline import analyze_file, convert_file
 from .tokens import DEFAULT_MODEL, savings
@@ -52,6 +53,8 @@ def _print_batch(report: BatchReport) -> None:
         except ValueError:
             label = str(item.source)
         detail = f" ({item.message})" if item.message else ""
+        if item.result and item.result.parts:
+            detail += f" [{len(item.result.parts)} parts]"
         typer.echo(f"  {label}: {item.status}{detail}")
     for warning in report.warnings:
         typer.echo(f"  warning: {warning}")
@@ -67,21 +70,36 @@ def convert(
     model: str = typer.Option(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
     ),
+    split: bool = typer.Option(
+        False, "--split", help="Split output by top-level headings."
+    ),
+    combine: bool = typer.Option(
+        False, "--combine", help="Also merge folder output into course.md."
+    ),
     verbose: bool = typer.Option(False, "--verbose", help="Show warnings and details."),
 ) -> None:
     """Convert a document, or every document in a folder."""
     if not path.exists():
         typer.echo(f"error: no such file or folder: {path}", err=True)
         raise typer.Exit(1)
+    if path.is_file() and combine:
+        typer.echo("error: --combine needs a folder", err=True)
+        raise typer.Exit(1)
 
     if path.is_dir():
         report = convert_folder(
-            path, as_text=text, pdf_engine=pdf_engine, model=model
+            path,
+            as_text=text,
+            pdf_engine=pdf_engine,
+            model=model,
+            split=split,
+            combine=combine,
         )
         empty = report.counts["empty"]
+        extra = f", combined {report.combined.name}" if report.combined else ""
         typer.echo(
             f"convert: {report.converted} converted, {empty} empty, "
-            f"{report.failed} failed -> next to sources"
+            f"{report.failed} failed -> next to sources{extra}"
         )
         if verbose:
             _print_batch(report)
@@ -90,14 +108,21 @@ def convert(
         return
 
     try:
-        result = convert_file(path, as_text=text, pdf_engine=pdf_engine, model=model)
+        result = convert_file(
+            path,
+            as_text=text,
+            pdf_engine=pdf_engine,
+            model=model,
+            split=split,
+        )
     except ConversionError as exc:
         typer.echo(f"warning: skipped {path.name}: {exc}", err=True)
         raise typer.Exit(1)
 
     saved = savings(result.raw_tokens, result.clean_tokens)
+    target = f"{len(result.parts)} parts" if result.parts else result.output.name
     typer.echo(
-        f"{path.name} -> {result.output.name} "
+        f"{path.name} -> {target} "
         f"({result.page_count} {result.extraction.label}s, "
         f"{_format_delta(result.raw_tokens, result.clean_tokens)}, "
         f"{saved:.0f}% saved)"
@@ -121,6 +146,12 @@ def sync(
     model: str = typer.Option(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
     ),
+    split: bool = typer.Option(
+        False, "--split", help="Split output by top-level headings."
+    ),
+    combine: bool = typer.Option(
+        False, "--combine", help="Merge all converted files into .doc2md/course.md."
+    ),
     verbose: bool = typer.Option(False, "--verbose", help="Show per-file details."),
 ) -> None:
     """Convert new/changed files into .doc2md and refresh INDEX.md."""
@@ -128,13 +159,68 @@ def sync(
         typer.echo(f"error: not a folder: {root}", err=True)
         raise typer.Exit(1)
 
-    report = sync_folder(root, pdf_engine=pdf_engine, model=model)
+    report = sync_folder(
+        root,
+        pdf_engine=pdf_engine,
+        model=model,
+        split=split,
+        combine=combine,
+    )
+    extra = f", combined {report.combined.name}" if report.combined else ""
+    typer.echo(
+        f"sync: {report.converted} converted, {report.cached} cached, "
+        f"{report.counts['removed']} removed, {report.failed} failed -> .doc2md/{extra}"
+    )
+    if verbose:
+        _print_batch(report)
+
+
+@app.command()
+def init(
+    root: Path = typer.Argument(..., help="Project folder to initialise."),
+    pdf_engine: str = typer.Option(
+        "auto", "--pdf-engine", help="PDF engine: auto, pymupdf4llm or markitdown."
+    ),
+    model: str = typer.Option(
+        DEFAULT_MODEL, "--model", help="Model name used for token counting."
+    ),
+    split: bool | None = typer.Option(
+        None,
+        "--split/--no-split",
+        help="Split output; defaults to the mode already used by the cache.",
+    ),
+    combine: bool = typer.Option(
+        False, "--combine", help="Merge all converted files into .doc2md/course.md."
+    ),
+    verbose: bool = typer.Option(False, "--verbose", help="Show per-file details."),
+) -> None:
+    """Sync the folder, then add instructions to AGENTS.md and CLAUDE.md."""
+    if not root.is_dir():
+        typer.echo(f"error: not a folder: {root}", err=True)
+        raise typer.Exit(1)
+
+    split_mode = split
+    if split_mode is None:
+        existing = load_matching_cache(root.resolve(), model, pdf_engine)
+        split_mode = bool(existing.config.get("split")) if existing.entries else False
+
+    report = sync_folder(
+        root,
+        pdf_engine=pdf_engine,
+        model=model,
+        split=split_mode,
+        combine=combine,
+    )
     typer.echo(
         f"sync: {report.converted} converted, {report.cached} cached, "
         f"{report.counts['removed']} removed, {report.failed} failed -> .doc2md/"
     )
     if verbose:
         _print_batch(report)
+
+    results = update_instructions(root)
+    details = ", ".join(f"{name} ({action})" for name, action in results.items())
+    typer.echo(f"init: {details}")
 
 
 @app.command()
@@ -193,8 +279,7 @@ def _summary_folder(
     root: Path, *, pdf_engine: str, model: str, verbose: bool
 ) -> None:
     root = root.resolve()
-    config = cache_config(model, pdf_engine)
-    cache = load_cache(root, config)
+    cache = load_matching_cache(root, model, pdf_engine)
 
     if cache.entries and cache.config_matches:
         if verbose:

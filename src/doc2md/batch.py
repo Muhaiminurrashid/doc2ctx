@@ -11,6 +11,7 @@ from .cache import (
     CACHE_DIR,
     Cache,
     CacheEntry,
+    CachePart,
     cache_config,
     cache_dir,
     delete_owned_output,
@@ -22,7 +23,43 @@ from .discovery import iter_documents
 from .index import rebuild_index, top_headings
 from .model import ConversionError
 from .pipeline import ConversionResult, convert_file
+from .split import combine_markdown
 from .tokens import DEFAULT_MODEL
+
+
+def _delete_entry_outputs(root: Path, entry: CacheEntry | None) -> None:
+    if entry is None:
+        return
+    outputs = [part.output for part in entry.parts] if entry.parts else [entry.output]
+    for output in outputs:
+        delete_owned_output(root, output)
+
+
+def _write_combined(
+    root: Path, entries: dict[str, CacheEntry]
+) -> Path | None:
+    chunks: list[tuple[str, str]] = []
+    for rel, entry in sorted(entries.items()):
+        if entry.parts:
+            texts = []
+            for part in entry.parts:
+                path = root / part.output
+                if path.exists():
+                    texts.append(path.read_text(encoding="utf-8"))
+            text = "\n\n".join(texts)
+        else:
+            path = root / entry.output
+            if not path.exists():
+                continue
+            text = path.read_text(encoding="utf-8")
+        if text.strip():
+            chunks.append((rel, text))
+
+    if not chunks:
+        return None
+    destination = root / CACHE_DIR / "course.md"
+    destination.write_text(combine_markdown(chunks), encoding="utf-8")
+    return destination
 
 
 @dataclass
@@ -41,6 +78,7 @@ class BatchReport:
     counts: Counter = field(default_factory=Counter)
     warnings: list[str] = field(default_factory=list)
     cache: Cache | None = None
+    combined: Path | None = None
 
     @property
     def converted(self) -> int:
@@ -91,12 +129,15 @@ def convert_folder(
     as_text: bool = False,
     pdf_engine: str = "auto",
     model: str = DEFAULT_MODEL,
+    split: bool = False,
+    combine: bool = False,
 ) -> BatchReport:
     """Convert every supported file, writing output beside each source."""
     root = root.resolve()
     report = BatchReport(root=root)
     files = iter_documents(root)
     outputs = plan_outputs_beside(files, as_text=as_text)
+    combined_chunks: list[tuple[str, str]] = []
 
     for source in files:
         try:
@@ -106,6 +147,7 @@ def convert_folder(
                 pdf_engine=pdf_engine,
                 model=model,
                 output=outputs[source],
+                split=split,
             )
         except ConversionError as exc:
             report.counts["failed"] += 1
@@ -126,6 +168,16 @@ def convert_folder(
 
         report.counts["converted"] += 1
         report.items.append(BatchItem(source, "converted", result.output, result=result))
+        combined_chunks.append(
+            (source.relative_to(root).as_posix(), result.markdown)
+        )
+
+    if combine and combined_chunks:
+        destination = root / ("course.txt" if as_text else "course.md")
+        destination.write_text(
+            combine_markdown(combined_chunks, plain=as_text), encoding="utf-8"
+        )
+        report.combined = destination
 
     return report
 
@@ -135,12 +187,14 @@ def sync_folder(
     *,
     pdf_engine: str = "auto",
     model: str = DEFAULT_MODEL,
+    split: bool = False,
+    combine: bool = False,
 ) -> BatchReport:
     """Convert new/changed files into ``.doc2md`` and refresh the index."""
     root = root.resolve()
     cache_dir(root).mkdir(parents=True, exist_ok=True)
 
-    config = cache_config(model, pdf_engine)
+    config = cache_config(model, pdf_engine, split=split)
     cache = load_cache(root, config)
     report = BatchReport(root=root, warnings=list(cache.warnings))
 
@@ -170,6 +224,7 @@ def sync_folder(
                 output=output_path,
                 pdf_engine=pdf_engine,
                 model=model,
+                split=split,
             )
         except ConversionError as exc:
             report.counts["failed"] += 1
@@ -181,27 +236,62 @@ def sync_folder(
                 entries[rel] = previous
             continue
 
-        if not result.markdown.strip() or not output_path.exists():
+        if not result.markdown.strip():
             report.counts["failed"] += 1
             report.warnings.append(f"{rel}: no text extracted")
             report.items.append(
                 BatchItem(source, "failed", output_path, message="no text extracted")
             )
-            output_path.unlink(missing_ok=True)
+            _delete_entry_outputs(root, previous)
             continue
+
+        if result.parts:
+            new_outputs = {
+                part.output.relative_to(root).as_posix() for part in result.parts
+            }
+            entry_output = next(iter(sorted(new_outputs)))
+        else:
+            if not output_path.exists():
+                report.counts["failed"] += 1
+                report.warnings.append(f"{rel}: no output written")
+                report.items.append(
+                    BatchItem(source, "failed", output_path, message="no output written")
+                )
+                continue
+            new_outputs = {output_rel}
+            entry_output = output_rel
+
+        if previous is not None:
+            old_outputs = (
+                {part.output for part in previous.parts}
+                if previous.parts
+                else {previous.output}
+            )
+            for stale in old_outputs - new_outputs:
+                delete_owned_output(root, stale)
 
         stat = source.stat()
         entry = CacheEntry(
             hash=digest,
             size=stat.st_size,
             mtime=stat.st_mtime,
-            output=output_rel,
+            output=entry_output,
             pages=result.page_count,
             label=result.extraction.label,
             headings=top_headings(result.markdown),
             raw_tokens=result.raw_tokens,
             clean_tokens=result.clean_tokens,
             warnings=list(result.warnings),
+            split=bool(result.parts),
+            parts=[
+                CachePart(
+                    output=part.output.relative_to(root).as_posix(),
+                    title=part.title,
+                    tokens=part.tokens,
+                    pages=part.pages,
+                )
+                for part in result.parts
+            ],
         )
         entries[rel] = entry
         status = "changed" if previous is not None else "new"
@@ -211,7 +301,7 @@ def sync_folder(
     for rel, entry in cache.entries.items():
         if rel in current:
             continue
-        delete_owned_output(root, entry.output)
+        _delete_entry_outputs(root, entry)
         report.counts["removed"] += 1
         report.items.append(BatchItem(root / rel, "removed", root / entry.output))
 
@@ -228,6 +318,10 @@ def sync_folder(
         "failed": report.counts["failed"],
     }
     save_cache(cache)
+    if combine:
+        report.combined = _write_combined(root, entries)
+        if report.combined is None:
+            (root / CACHE_DIR / "course.md").unlink(missing_ok=True)
     rebuild_index(root, cache)
     report.cache = cache
     return report

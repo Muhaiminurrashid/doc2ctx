@@ -33,8 +33,38 @@ def cache_path(root: Path) -> Path:
     return cache_dir(root) / CACHE_FILE
 
 
-def cache_config(model: str, pdf_engine: str) -> dict:
-    return {"doc2md": __version__, "model": model, "pdf_engine": pdf_engine}
+def cache_config(model: str, pdf_engine: str, split: bool = False) -> dict:
+    return {
+        "doc2md": __version__,
+        "model": model,
+        "pdf_engine": pdf_engine,
+        "split": split,
+    }
+
+
+@dataclass
+class CachePart:
+    output: str
+    title: str
+    tokens: int = 0
+    pages: int = 0
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "CachePart":
+        return cls(
+            output=str(data["output"]),
+            title=str(data.get("title", "")),
+            tokens=int(data.get("tokens", 0)),
+            pages=int(data.get("pages", 0)),
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "output": self.output,
+            "title": self.title,
+            "tokens": self.tokens,
+            "pages": self.pages,
+        }
 
 
 @dataclass
@@ -49,6 +79,8 @@ class CacheEntry:
     raw_tokens: int = 0
     clean_tokens: int = 0
     warnings: list[str] = field(default_factory=list)
+    split: bool = False
+    parts: list[CachePart] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict) -> "CacheEntry":
@@ -63,10 +95,12 @@ class CacheEntry:
             raw_tokens=int(data.get("raw_tokens", 0)),
             clean_tokens=int(data.get("clean_tokens", 0)),
             warnings=[str(item) for item in data.get("warnings", [])],
+            split=bool(data.get("split", False)),
+            parts=[CachePart.from_dict(item) for item in data.get("parts", [])],
         )
 
     def to_dict(self) -> dict:
-        return {
+        data = {
             "hash": self.hash,
             "size": self.size,
             "mtime": self.mtime,
@@ -77,7 +111,11 @@ class CacheEntry:
             "raw_tokens": self.raw_tokens,
             "clean_tokens": self.clean_tokens,
             "warnings": self.warnings,
+            "split": self.split,
         }
+        if self.parts:
+            data["parts"] = [part.to_dict() for part in self.parts]
+        return data
 
 
 @dataclass
@@ -93,12 +131,17 @@ class Cache:
         if not self.config_matches:
             return None
         entry = self.entries.get(rel)
-        if entry is None:
+        if entry is None or entry.hash != digest:
             return None
-        if entry.hash != digest or entry.output != output:
-            return None
-        output_path = self.root / entry.output
-        if not output_path.exists():
+
+        if entry.split:
+            if not entry.parts:
+                return None
+            if not all((self.root / part.output).exists() for part in entry.parts):
+                return None
+            return entry
+
+        if entry.output != output or not (self.root / entry.output).exists():
             return None
         return entry
 
@@ -157,6 +200,18 @@ def save_cache(cache: Cache) -> None:
     except Exception:
         Path(handle.name).unlink(missing_ok=True)
         raise
+
+
+def load_matching_cache(root: Path, model: str, pdf_engine: str) -> Cache:
+    """Load the cache whose config (split on/off) matches this project."""
+    fallback: Cache | None = None
+    for split in (False, True):
+        cache = load_cache(root, cache_config(model, pdf_engine, split))
+        if fallback is None:
+            fallback = cache
+        if cache.config_matches and cache.entries:
+            return cache
+    return fallback or load_cache(root, cache_config(model, pdf_engine))
 
 
 def delete_owned_output(root: Path, rel_output: str) -> None:
