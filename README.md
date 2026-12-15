@@ -120,8 +120,18 @@ Converted Markdown is normalised automatically:
 the percentage saved. Counts are approximate (`~`), because different models
 tokenize differently; use `--model` to pick the tiktoken encoding.
 
+## Tests
+
+```bash
+pytest -q
+```
+
+The suite generates its own DOCX/PPTX/PDF fixtures, so it needs no network or
+LibreOffice installation.
+
 ## Status
 
-Step 4: single-file and folder conversion, cleaning, token reporting,
-content-hash cache, `sync`, `INDEX.md`, `init`, `--split` and `--combine`.
-Automated tests arrive next.
+Step 5: single-file and folder conversion, cleaning, token reporting,
+content-hash cache, `sync`, `INDEX.md`, `init`, `--split`, `--combine` and an
+automated pytest suite covering extraction, cleaning, splitting, caching,
+sync/init and the CLI.

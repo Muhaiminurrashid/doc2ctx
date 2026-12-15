@@ -1,0 +1,179 @@
+"""CLI command tests through Typer's runner."""
+
+from __future__ import annotations
+
+from doc2md.cache import cache_config, load_cache
+from doc2md.cli import app
+
+
+def test_convert_single_file(tmp_path, docx_factory, runner) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+
+    result = runner.invoke(app, ["convert", str(source)])
+
+    assert result.exit_code == 0
+    assert "sample.docx -> sample.md" in result.output
+    assert (tmp_path / "sample.md").exists()
+
+
+def test_convert_folder(tmp_path, docx_factory, pptx_factory, runner) -> None:
+    docx_factory(tmp_path / "a.docx")
+    pptx_factory(tmp_path / "b.pptx")
+
+    result = runner.invoke(app, ["convert", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "2 converted" in result.output
+    assert (tmp_path / "a.md").exists()
+    assert (tmp_path / "b.md").exists()
+
+
+def test_convert_folder_split_combine_verbose(
+    tmp_path, docx_factory, runner
+) -> None:
+    docx_factory(tmp_path / "a.docx", title=None, sections=("Alpha", "Beta"))
+
+    result = runner.invoke(
+        app, ["convert", str(tmp_path), "--split", "--combine", "--verbose"]
+    )
+
+    assert result.exit_code == 0
+    assert "combined course.md" in result.output
+    assert "[2 parts]" in result.output
+    assert (tmp_path / "course.md").exists()
+    assert (tmp_path / "a-01-alpha.md").exists()
+
+
+def test_convert_text(tmp_path, docx_factory, runner) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+
+    result = runner.invoke(app, ["convert", str(source), "--text"])
+
+    assert result.exit_code == 0
+    assert (tmp_path / "sample.txt").exists()
+    assert "#" not in (tmp_path / "sample.txt").read_text(encoding="utf-8")
+
+
+def test_convert_combine_requires_folder(tmp_path, docx_factory, runner) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+
+    result = runner.invoke(app, ["convert", str(source), "--combine"])
+
+    assert result.exit_code == 1
+    assert "--combine needs a folder" in result.output
+
+
+def test_convert_missing_path(runner) -> None:
+    result = runner.invoke(app, ["convert", "/does/not/exist"])
+
+    assert result.exit_code == 1
+    assert "no such file or folder" in result.output
+
+
+def test_sync_and_summary_cached_folder(tmp_path, docx_factory, runner) -> None:
+    docx_factory(tmp_path / "sample.docx")
+
+    sync_result = runner.invoke(app, ["sync", str(tmp_path)])
+    summary_result = runner.invoke(app, ["summary", str(tmp_path)])
+
+    assert sync_result.exit_code == 0
+    assert "sync: 1 converted" in sync_result.output
+    assert summary_result.exit_code == 0
+    assert "Files converted: 1" in summary_result.output
+    assert "Raw extracted text:" in summary_result.output
+
+
+def test_sync_split_combine_verbose(tmp_path, docx_factory, runner) -> None:
+    docx_factory(tmp_path / "sample.docx", title=None, sections=("Alpha", "Beta"))
+
+    result = runner.invoke(
+        app, ["sync", str(tmp_path), "--split", "--combine", "--verbose"]
+    )
+
+    assert result.exit_code == 0
+    assert "combined course.md" in result.output
+    assert "[2 parts]" in result.output
+    assert (tmp_path / ".doc2md" / "course.md").exists()
+    index = (tmp_path / ".doc2md" / "INDEX.md").read_text(encoding="utf-8")
+    assert "(1/2)" in index
+
+    summary = runner.invoke(app, ["summary", str(tmp_path)])
+    assert summary.exit_code == 0
+    assert "Files converted: 1" in summary.output
+
+
+def test_init_creates_instructions_and_preserves_split(
+    tmp_path, docx_factory, runner
+) -> None:
+    docx_factory(tmp_path / "sample.docx", title=None, sections=("Alpha", "Beta"))
+    first = runner.invoke(app, ["sync", str(tmp_path), "--split"])
+    assert first.exit_code == 0
+
+    result = runner.invoke(app, ["init", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "AGENTS.md (created)" in result.output
+    assert "CLAUDE.md (created)" in result.output
+    assert (tmp_path / "AGENTS.md").exists()
+    assert (tmp_path / "CLAUDE.md").exists()
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", split=True))
+    assert cache.config["split"] is True
+    assert cache.entries["sample.docx"].parts
+    assert (tmp_path / ".doc2md" / "sample-01-alpha.md").exists()
+
+
+def test_init_split_flag(tmp_path, docx_factory, runner) -> None:
+    docx_factory(tmp_path / "sample.docx", title=None, sections=("Alpha", "Beta"))
+
+    result = runner.invoke(app, ["init", str(tmp_path), "--split"])
+
+    assert result.exit_code == 0
+    assert (tmp_path / ".doc2md" / "sample-01-alpha.md").exists()
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", split=True))
+    assert cache.config["split"] is True
+
+
+def test_init_no_split_flag_replaces_parts(tmp_path, docx_factory, runner) -> None:
+    docx_factory(tmp_path / "sample.docx", title=None, sections=("Alpha", "Beta"))
+    sync = runner.invoke(app, ["sync", str(tmp_path), "--split"])
+    assert sync.exit_code == 0
+
+    result = runner.invoke(app, ["init", str(tmp_path), "--no-split"])
+
+    assert result.exit_code == 0
+    assert (tmp_path / ".doc2md" / "sample.md").exists()
+    assert not (tmp_path / ".doc2md" / "sample-01-alpha.md").exists()
+
+
+def test_init_missing_folder(runner) -> None:
+    result = runner.invoke(app, ["init", "/does/not/exist"])
+
+    assert result.exit_code == 1
+    assert "not a folder" in result.output
+
+
+def test_summary_single_file(tmp_path, docx_factory, runner) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+
+    result = runner.invoke(app, ["summary", str(source), "--verbose"])
+
+    assert result.exit_code == 0
+    assert "Files analyzed: 1" in result.output
+    assert "sample.docx" in result.output
+    assert "cleaned: removed" in result.output
+
+
+def test_summary_folder_without_cache(tmp_path, docx_factory, runner) -> None:
+    docx_factory(tmp_path / "sample.docx")
+
+    result = runner.invoke(app, ["summary", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "no cache; run `doc2md sync .`" in result.output
+
+
+def test_summary_empty_folder(tmp_path, runner) -> None:
+    result = runner.invoke(app, ["summary", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "no documents found" in result.output
