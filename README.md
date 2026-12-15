@@ -35,6 +35,13 @@ doc2md convert slides.pdf --verbose
 # Project mode: convert into .doc2md/, cache unchanged files, write INDEX.md
 doc2md sync course/
 
+# Split a document by top-level headings; merge a folder into one file
+doc2md convert slides.pdf --split
+doc2md sync course/ --split --combine
+
+# Sync, then add instructions to AGENTS.md and CLAUDE.md
+doc2md init course/
+
 # Report raw versus clean token counts for files or a synced folder
 doc2md summary slides.pdf handout.docx recording.pptx --verbose
 doc2md summary course/
@@ -67,6 +74,34 @@ retried on the next sync.
 `doc2md summary <folder>` reads the cache instead of re-parsing documents. If
 no cache exists it analyses the folder directly.
 
+### Splitting and combining
+
+`--split` splits a converted document at its top-level headings into separate
+files. The heading level is chosen automatically: the highest level that occurs
+more than once (so a document title followed by many sections splits on the
+sections). Part names look like `topic1-02-what-is-ai.md`. When `sync` is used,
+the cache records every part and `INDEX.md` lists them.
+
+`--combine` merges all converted documents into one file with clear
+separators:
+
+- `sync --combine` writes `.doc2md/course.md`;
+- `convert <folder> --combine` writes `course.md` (or `course.txt`) at the
+  folder root.
+
+### Agent instructions
+
+`doc2md init <folder>` runs `sync`, then inserts this block into `AGENTS.md`
+and `CLAUDE.md` (creating them if missing):
+
+```markdown
+Documents are pre-converted in .doc2md/. Read INDEX.md first and open only the sections you need. Never write scripts to parse PDFs/PPTX/DOCX yourself. If a new document appears, run `doc2md sync .`.
+```
+
+The block is wrapped in `<!-- doc2md:begin -->` / `<!-- doc2md:end -->`
+markers, so re-running `init` updates it in place without duplicating it.
+`init` keeps the split mode already recorded in the cache.
+
 ### Cleaning
 
 Converted Markdown is normalised automatically:
@@ -87,6 +122,6 @@ tokenize differently; use `--model` to pick the tiktoken encoding.
 
 ## Status
 
-Step 3: single-file and folder conversion, cleaning, token reporting,
-content-hash cache, `sync` and `INDEX.md`. `init`, splitting and combining
-arrive later.
+Step 4: single-file and folder conversion, cleaning, token reporting,
+content-hash cache, `sync`, `INDEX.md`, `init`, `--split` and `--combine`.
+Automated tests arrive next.

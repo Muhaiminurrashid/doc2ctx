@@ -47,6 +47,7 @@ def rebuild_index(root: Path, cache: Cache) -> Path:
     pages = sum(entry.pages for _, entry in entries)
     tokens = sum(entry.clean_tokens for _, entry in entries)
     generated = datetime.now().strftime("%Y-%m-%d %H:%M")
+    combined = root / CACHE_DIR / "course.md"
 
     lines = [
         TITLE,
@@ -57,12 +58,36 @@ def rebuild_index(root: Path, cache: Cache) -> Path:
         f"- Pages/slides: {pages}",
         f"- Clean tokens: ~{tokens:,}",
         f"- Generated: {generated}",
-        "",
-        "| Source | Converted | Pages | Tokens | Top headings |",
-        "| --- | --- | --- | --- | --- |",
     ]
+    if combined.exists():
+        lines.append("- Combined: [course.md](<course.md>)")
+    lines.extend(
+        [
+            "",
+            "| Source | Converted | Pages | Tokens | Top headings |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+    )
 
     for rel, entry in entries:
+        if entry.parts:
+            total = len(entry.parts)
+            for position, part in enumerate(entry.parts, start=1):
+                lines.append(
+                    "| "
+                    + " | ".join(
+                        [
+                            f"`{_cell(rel)}` ({position}/{total})",
+                            _link(part.output),
+                            str(part.pages) if part.pages else "—",
+                            f"~{part.tokens:,}",
+                            _cell(part.title),
+                        ]
+                    )
+                    + " |"
+                )
+            continue
+
         headings = "; ".join(entry.headings) if entry.headings else "—"
         lines.append(
             "| "
