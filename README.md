@@ -9,22 +9,24 @@ context for AI assistants and coding agents.
 
 ## Install
 
+Install the published release wheel:
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e .
+pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.2.0/doc2ctx-0.2.0-py3-none-any.whl
+```
+
+Or install a specific git ref:
+
+```bash
+pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.2.0"
 ```
 
 For development (adds pytest and Ruff):
 
 ```bash
 pip install -e ".[dev]"
-```
-
-Install directly from GitHub:
-
-```bash
-pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git"
 ```
 
 The `doc2ctx` distribution is currently released through GitHub rather than
