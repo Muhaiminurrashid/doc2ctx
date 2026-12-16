@@ -11,7 +11,12 @@ LEGACY = {".ppt", ".doc"}
 ALL_SUFFIXES = SUPPORTED | LEGACY
 
 
-def extract(path: Path, pdf_engine: str = "auto") -> Extraction:
+def extract(
+    path: Path,
+    pdf_engine: str = "auto",
+    ocr: bool = False,
+    ocr_lang: str = "eng",
+) -> Extraction:
     """Extract a document into per-page Markdown.
 
     Heavy imports live inside the branches so converting a DOCX does not pull
@@ -22,7 +27,7 @@ def extract(path: Path, pdf_engine: str = "auto") -> Extraction:
     if suffix == ".pdf":
         from .pdf import extract_pdf
 
-        return extract_pdf(path, engine=pdf_engine)
+        return extract_pdf(path, engine=pdf_engine, ocr=ocr, ocr_lang=ocr_lang)
 
     if suffix == ".pptx":
         from .pptx import extract_pptx

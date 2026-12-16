@@ -33,12 +33,23 @@ def cache_path(root: Path) -> Path:
     return cache_dir(root) / CACHE_FILE
 
 
-def cache_config(model: str, pdf_engine: str, split: bool = False) -> dict:
+def cache_config(
+    model: str,
+    pdf_engine: str,
+    split: bool = False,
+    ocr: bool = False,
+    ocr_lang: str = "eng",
+) -> dict:
+    lang = str(ocr_lang).strip()
+    if not ocr:
+        lang = "eng"
     return {
         "doc2ctx": __version__,
         "model": model,
         "pdf_engine": pdf_engine,
         "split": split,
+        "ocr": bool(ocr),
+        "ocr_lang": lang,
     }
 
 
@@ -204,11 +215,22 @@ def save_cache(cache: Cache) -> None:
         raise
 
 
-def load_matching_cache(root: Path, model: str, pdf_engine: str) -> Cache:
+def load_matching_cache(
+    root: Path,
+    model: str,
+    pdf_engine: str,
+    ocr: bool = False,
+    ocr_lang: str = "eng",
+) -> Cache:
     """Load the cache, preserving its stored split mode when possible."""
-    cache = load_cache(root, cache_config(model, pdf_engine))
+    cache = load_cache(
+        root, cache_config(model, pdf_engine, ocr=ocr, ocr_lang=ocr_lang)
+    )
     if cache.stored_config.get("split"):
-        return load_cache(root, cache_config(model, pdf_engine, split=True))
+        return load_cache(
+            root,
+            cache_config(model, pdf_engine, split=True, ocr=ocr, ocr_lang=ocr_lang),
+        )
     return cache
 
 

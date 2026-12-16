@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+
 from doc2ctx.cache import cache_config, load_cache
 from doc2ctx.cli import app
 
@@ -249,3 +251,98 @@ def test_summary_empty_folder(tmp_path, runner) -> None:
 
     assert result.exit_code == 1
     assert "no documents found" in result.output
+
+
+def _install_fake_tesseract(monkeypatch) -> None:
+    def fake_run(command, **kwargs):
+        return subprocess.CompletedProcess(
+            command, 0, stdout=b"OCR CLI text\f", stderr=b""
+        )
+
+    monkeypatch.setattr(
+        "doc2ctx.extractors.pdf.shutil.which", lambda name: "/usr/bin/tesseract"
+    )
+    monkeypatch.setattr("doc2ctx.extractors.pdf.subprocess.run", fake_run)
+
+
+def test_convert_ocr(tmp_path, pdf_factory, runner, monkeypatch) -> None:
+    source = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    _install_fake_tesseract(monkeypatch)
+
+    result = runner.invoke(
+        app, ["convert", str(source), "--ocr", "--ocr-lang", "eng+ben"]
+    )
+
+    assert result.exit_code == 0
+    assert "scan.pdf -> scan.md" in result.output
+    assert "OCR CLI text" in (tmp_path / "scan.md").read_text(encoding="utf-8")
+
+
+def test_sync_ocr_updates_cache_config(
+    tmp_path, pdf_factory, runner, monkeypatch
+) -> None:
+    pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    _install_fake_tesseract(monkeypatch)
+
+    result = runner.invoke(app, ["sync", str(tmp_path), "--ocr"])
+
+    assert result.exit_code == 0
+    assert "sync: 1 converted" in result.output
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", ocr=True))
+    assert cache.config_matches
+    assert "scan.pdf" in cache.entries
+    assert "OCR CLI text" in (tmp_path / ".doc2ctx" / "scan.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_summary_ocr(tmp_path, pdf_factory, runner, monkeypatch) -> None:
+    source = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    _install_fake_tesseract(monkeypatch)
+
+    result = runner.invoke(app, ["summary", str(source), "--ocr"])
+
+    assert result.exit_code == 0
+    assert "Files analyzed: 1" in result.output
+
+
+def test_convert_ocr_rejects_markitdown(tmp_path, pdf_factory, runner) -> None:
+    source = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+
+    result = runner.invoke(
+        app,
+        ["convert", str(source), "--ocr", "--pdf-engine", "markitdown"],
+    )
+
+    assert result.exit_code == 1
+    assert "OCR requires the pymupdf4llm" in result.output
+
+
+def test_ocr_rejects_markitdown_across_commands(tmp_path, docx_factory, runner) -> None:
+    docx_factory(tmp_path / "sample.docx")
+    commands = [
+        ["convert", str(tmp_path), "--ocr", "--pdf-engine", "markitdown"],
+        ["sync", str(tmp_path), "--ocr", "--pdf-engine", "markitdown"],
+        ["init", str(tmp_path), "--ocr", "--pdf-engine", "markitdown"],
+        ["summary", str(tmp_path), "--ocr", "--pdf-engine", "markitdown"],
+    ]
+
+    for command in commands:
+        result = runner.invoke(app, command)
+        assert result.exit_code == 1
+        assert "OCR requires the pymupdf4llm" in result.output
+
+
+def test_init_preserves_split_when_ocr_changes(tmp_path, docx_factory, runner) -> None:
+    docx_factory(tmp_path / "sample.docx", title=None, sections=("Alpha", "Beta"))
+    sync = runner.invoke(app, ["sync", str(tmp_path), "--split"])
+    assert sync.exit_code == 0
+
+    result = runner.invoke(app, ["init", str(tmp_path), "--ocr"])
+
+    assert result.exit_code == 0
+    assert (tmp_path / ".doc2ctx" / "sample-01-alpha.md").exists()
+    assert not (tmp_path / ".doc2ctx" / "sample.md").exists()
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", split=True, ocr=True))
+    assert cache.config["split"] is True
+    assert cache.config["ocr"] is True

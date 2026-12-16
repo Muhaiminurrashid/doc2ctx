@@ -5,6 +5,27 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-16
+
+### Added
+
+- OCR support for scanned PDFs with `--ocr` and `--ocr-lang` across `convert`,
+  `sync`, `init` and `summary`. Pages with little or no embedded text are
+  rasterized with PyMuPDF and read with Tesseract.
+- OCR settings are part of the project cache configuration, so changing OCR
+  options triggers reconversion.
+- Real Tesseract integration test in CI where Tesseract is installed.
+
+### Fixed
+
+- Do not keep stale cached entries when reconversion fails under changed
+  configuration.
+
+### Changed
+
+- OCR requires the Tesseract executable and the requested language pack(s).
+  `--ocr` is only available with the `pymupdf4llm` PDF engine.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added
@@ -61,5 +82,6 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Rename the project, distribution, CLI command and cache directory from
   `doc2md`/`.doc2md` to `doc2ctx`/`.doc2ctx`. Old caches are not read.
 
+[0.4.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Muhaiminurrashid/doc2ctx/releases/tag/v0.2.0

@@ -60,6 +60,21 @@ def test_cache_config_includes_split() -> None:
     assert cache_config("gpt-4o", "auto", split=True)["split"] is True
 
 
+def test_cache_config_includes_ocr_settings() -> None:
+    default = cache_config("gpt-4o", "auto")
+    assert default["ocr"] is False
+    assert default["ocr_lang"] == "eng"
+
+    configured = cache_config("gpt-4o", "auto", ocr=True, ocr_lang="eng+ben")
+    assert configured["ocr"] is True
+    assert configured["ocr_lang"] == "eng+ben"
+
+    assert cache_config("gpt-4o", "auto", ocr_lang=" ben ")["ocr_lang"] == "eng"
+    assert (
+        cache_config("gpt-4o", "auto", ocr=True, ocr_lang=" ben ")["ocr_lang"] == "ben"
+    )
+
+
 def test_save_and_load_round_trip_with_parts(tmp_path: Path) -> None:
     config = cache_config("gpt-4o", "auto", split=True)
     cache = Cache(root=tmp_path, config=config)
@@ -236,3 +251,23 @@ def test_delete_owned_output_only_inside_cache_dir(tmp_path: Path) -> None:
 
     assert not inside.exists()
     assert outside.exists()
+
+
+def test_load_matching_cache_preserves_split_when_ocr_differs(
+    tmp_path: Path,
+) -> None:
+    config = cache_config("gpt-4o", "auto", split=True)
+    cache = Cache(root=tmp_path, config=config)
+    cache.entries["a.docx"] = _entry(
+        split=True,
+        parts=[CachePart(output=".doc2ctx/a-01.md", title="A")],
+    )
+    save_cache(cache)
+
+    loaded = load_matching_cache(tmp_path, "gpt-4o", "auto", ocr=True, ocr_lang="eng")
+
+    assert not loaded.config_matches
+    assert loaded.config["split"] is True
+    assert loaded.config["ocr"] is True
+    assert loaded.config["ocr_lang"] == "eng"
+    assert "a.docx" in loaded.entries

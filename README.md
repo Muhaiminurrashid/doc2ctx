@@ -27,7 +27,7 @@ Install the latest release wheel:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.3.0/doc2ctx-0.3.0-py3-none-any.whl
+pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.4.0/doc2ctx-0.4.0-py3-none-any.whl
 ```
 
 Windows activation:
@@ -39,7 +39,7 @@ Windows activation:
 Or install a specific git ref:
 
 ```bash
-pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.3.0"
+pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.4.0"
 ```
 
 For development, clone first:
@@ -61,6 +61,9 @@ doc2ctx convert slides.pdf
 
 # Convert a folder recursively
 doc2ctx convert course/
+
+# Convert a scanned PDF with OCR
+doc2ctx convert scanned.pdf --ocr --ocr-lang eng
 
 # Project mode: convert into .doc2ctx/, cache unchanged files, write INDEX.md
 doc2ctx sync course/
@@ -85,10 +88,16 @@ Then open the generated Markdown, or point an agent at
 | PowerPoint | `.pptx` |
 | Word | `.docx` |
 | Legacy Office | `.ppt`, `.doc` with LibreOffice (`soffice` or `libreoffice`) installed |
+| OCR (optional) | Scanned PDFs with `--ocr` need Tesseract (`tesseract`) and the requested language pack(s) installed |
 | Platform | Tested on Linux in CI; macOS and Windows are expected to work but are not continuously tested |
 
 PDF extraction defaults to `pymupdf4llm`. Use `--pdf-engine markitdown` to try
 the markitdown PDF engine instead.
+
+For scanned or image-only PDFs, pass `--ocr`. Pages that contain little or no
+embedded text are rasterized with PyMuPDF and passed to Tesseract; digital pages
+keep their existing text. OCR requires the `pymupdf4llm` PDF engine. Choose
+Tesseract languages with `--ocr-lang`, for example `--ocr-lang eng+ben`.
 
 ## Commands
 
@@ -102,6 +111,7 @@ doc2ctx convert course/
 doc2ctx convert slides.pdf --text
 doc2ctx convert slides.pdf --verbose
 doc2ctx convert slides.pdf --force
+doc2ctx convert scanned.pdf --ocr --ocr-lang eng
 ```
 
 Output is `<name>.md` or `<name>.txt`. Existing output is not overwritten
@@ -115,6 +125,7 @@ Convert into a managed project directory, skipping unchanged files:
 doc2ctx sync course/
 doc2ctx sync course/ --split
 doc2ctx sync course/ --combine
+doc2ctx sync course/ --ocr --ocr-lang eng
 ```
 
 `sync` writes to `<folder>/.doc2ctx/`, updates the cache and index, removes
@@ -160,9 +171,9 @@ count, and top-level headings. Commit `.doc2ctx/` if agents should consume it
 directly; ignore it if it is always regenerated.
 
 Cache invalidation uses the file content hash plus the doc2ctx version, token
-model, PDF engine and split mode. Failed conversions keep their previous output
-when it still exists and are retried on the next sync; files that now extract no
-text have stale outputs removed.
+model, PDF engine, OCR settings and split mode. Failed conversions keep their
+previous output when they still exist and are retried on the next sync; files
+that now extract no text have stale outputs removed.
 
 ## Splitting and combining
 
@@ -213,6 +224,8 @@ tokenize differently. Use `--model` to choose the tiktoken encoding.
 | Option | Used by | Meaning |
 | --- | --- | --- |
 | `--pdf-engine auto\|pymupdf4llm\|markitdown` | `convert`, `sync`, `init`, `summary` | PDF extraction engine |
+| `--ocr` | `convert`, `sync`, `init`, `summary` | OCR scanned PDF pages with Tesseract (needs `pymupdf4llm`) |
+| `--ocr-lang LANGS` | `convert`, `sync`, `init`, `summary` | Tesseract language(s), default `eng`; join with `+` |
 | `--model NAME` | `convert`, `sync`, `init`, `summary` | Token-counting model |
 | `--split` | `convert`, `sync`, `init` | Split by top-level headings |
 | `--no-split` | `init` | Force unsplit output |
@@ -224,7 +237,10 @@ Run `doc2ctx <command> --help` for the complete reference.
 
 ## Limitations
 
-- No OCR: scanned or image-only PDFs may produce little or no text.
+- OCR is opt-in and requires Tesseract plus the selected language pack(s).
+  Without `--ocr`, scanned or image-only PDFs may produce little or no text.
+- OCR quality depends on scan resolution, layout and language data; complex
+  tables and layout are not preserved as precisely as in digital PDFs.
 - Password-protected or malformed documents may fail.
 - Legacy `.ppt` and `.doc` conversion requires LibreOffice.
 - Token counts are approximate and model-dependent.
@@ -232,8 +248,11 @@ Run `doc2ctx <command> --help` for the complete reference.
 
 ## Troubleshooting
 
-- **Empty PDF output:** the file is probably scanned. Use a searchable PDF or
-  run OCR first.
+- **Empty PDF output:** the file is probably scanned. Re-run with `--ocr` after
+  installing Tesseract and the needed language pack(s), or use a searchable PDF.
+- **OCR reports missing Tesseract or an unknown language:** install
+  `tesseract` and the language data (for example `tesseract-ocr-eng` on
+  Debian/Ubuntu), and check `tesseract --list-langs`.
 - **Legacy Office file fails:** install LibreOffice so `soffice` or
   `libreoffice` is on `PATH`.
 - **Output already exists:** pass `--force` to `convert`, or use `sync` for

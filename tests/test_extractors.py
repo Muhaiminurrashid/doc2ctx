@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -136,3 +138,210 @@ def test_legacy_document_without_libreoffice_fails(tmp_path: Path, monkeypatch) 
 
     with pytest.raises(ConversionError, match="needs LibreOffice"):
         extract(path)
+
+
+def _install_fake_tesseract(
+    monkeypatch,
+    *,
+    stdout: bytes = b"OCR extracted text\f",
+    stderr: bytes = b"",
+    returncode: int = 0,
+) -> list[tuple[list[str], dict]]:
+    calls: list[tuple[list[str], dict]] = []
+
+    def fake_run(command, **kwargs):
+        calls.append((command, kwargs))
+        return subprocess.CompletedProcess(
+            command, returncode, stdout=stdout, stderr=stderr
+        )
+
+    monkeypatch.setattr(
+        "doc2ctx.extractors.pdf.shutil.which", lambda name: "/usr/bin/tesseract"
+    )
+    monkeypatch.setattr("doc2ctx.extractors.pdf.subprocess.run", fake_run)
+    return calls
+
+
+def test_pdf_ocr_is_opt_in(tmp_path, scanned_pdf_factory, monkeypatch) -> None:
+    path = scanned_pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    calls = _install_fake_tesseract(monkeypatch)
+
+    extraction = extract_pdf(path, ocr=False)
+
+    assert calls == []
+    assert any("looks scanned" in item for item in extraction.warnings)
+
+
+def test_pdf_ocr_does_not_rerun_short_digital_page(
+    tmp_path, pdf_factory, monkeypatch
+) -> None:
+    path = pdf_factory(
+        tmp_path / "short.pdf", pages=("This short digital page has no images.",)
+    )
+    calls = _install_fake_tesseract(monkeypatch)
+
+    extraction = extract_pdf(path, ocr=True)
+
+    assert calls == []
+    assert "This short digital page has no images." in extraction.pages[0].markdown
+
+
+def test_pdf_ocr_runs_on_scanned_page_with_sparse_text(
+    tmp_path, scanned_pdf_factory, monkeypatch
+) -> None:
+    import pymupdf
+
+    source = scanned_pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    path = tmp_path / "scan-header.pdf"
+    document = pymupdf.open(str(source))
+    document[0].insert_text(
+        (72, 72), "Journal of Example Studies Volume 12 Number 3", fontsize=10
+    )
+    document.save(str(path))
+    document.close()
+    calls = _install_fake_tesseract(monkeypatch)
+
+    extraction = extract_pdf(path, ocr=True)
+
+    assert len(calls) == 1
+    assert extraction.pages[0].markdown == "OCR extracted text"
+
+
+def test_pdf_ocr_preserves_short_native_text_when_ocr_empty(
+    tmp_path, pdf_factory, monkeypatch
+) -> None:
+    path = pdf_factory(tmp_path / "short.pdf", pages=("Title",))
+    _install_fake_tesseract(monkeypatch, stdout=b"")
+
+    extraction = extract_pdf(path, ocr=True)
+
+    assert "Title" in extraction.pages[0].markdown
+    assert "Title" in extraction.raw_text
+    assert any("OCR found no text on page(s) 1" in item for item in extraction.warnings)
+
+
+def test_pdf_ocr_replaces_scanned_page(tmp_path, pdf_factory, monkeypatch) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    calls = _install_fake_tesseract(monkeypatch)
+
+    extraction = extract_pdf(path, ocr=True, ocr_lang="eng+ben")
+
+    assert extraction.pages[0].markdown == "OCR extracted text"
+    assert "OCR extracted text" in extraction.raw_text
+    assert not any("looks scanned" in item for item in extraction.warnings)
+    command, kwargs = calls[0]
+    assert command[0] == "/usr/bin/tesseract"
+    assert "stdin" in command
+    assert "stdout" in command
+    assert command[command.index("-l") + 1] == "eng+ben"
+    assert kwargs["input"].startswith(b"\x89PNG")
+
+
+def test_pdf_ocr_skips_text_pages(tmp_path, pdf_factory, monkeypatch) -> None:
+    path = pdf_factory(tmp_path / "digital.pdf")
+    calls = _install_fake_tesseract(monkeypatch)
+
+    extraction = extract_pdf(path, ocr=True)
+
+    assert calls == []
+    assert "Artificial intelligence" in extraction.raw_text
+    assert "Artificial intelligence" in extraction.pages[0].markdown
+
+
+def test_pdf_ocr_handles_mixed_pdf(tmp_path, pdf_factory, monkeypatch) -> None:
+    path = pdf_factory(
+        tmp_path / "mixed.pdf",
+        pages=("Digital page with enough embedded text for extraction.", ""),
+    )
+    calls = _install_fake_tesseract(monkeypatch)
+
+    extraction = extract_pdf(path, ocr=True)
+
+    assert len(calls) == 1
+    assert "Digital page" in extraction.pages[0].markdown
+    assert extraction.pages[1].markdown == "OCR extracted text"
+    assert "OCR extracted text" in extraction.raw_text
+
+
+def test_pdf_ocr_requires_tesseract(tmp_path, pdf_factory, monkeypatch) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    monkeypatch.setattr("doc2ctx.extractors.pdf.shutil.which", lambda name: None)
+
+    with pytest.raises(ConversionError, match="Tesseract"):
+        extract_pdf(path, ocr=True)
+
+
+def test_pdf_ocr_failure_includes_page_and_stderr(
+    tmp_path, pdf_factory, monkeypatch
+) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    _install_fake_tesseract(
+        monkeypatch, stdout=b"", stderr=b"Error opening data file\n", returncode=1
+    )
+
+    with pytest.raises(
+        ConversionError, match="OCR failed on page 1: Error opening data file"
+    ):
+        extract_pdf(path, ocr=True)
+
+
+def test_pdf_ocr_timeout_is_reported(tmp_path, pdf_factory, monkeypatch) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    monkeypatch.setattr(
+        "doc2ctx.extractors.pdf.shutil.which", lambda name: "/usr/bin/tesseract"
+    )
+
+    def fake_run(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, 120)
+
+    monkeypatch.setattr("doc2ctx.extractors.pdf.subprocess.run", fake_run)
+
+    with pytest.raises(ConversionError, match="OCR failed on page 1: timed out"):
+        extract_pdf(path, ocr=True)
+
+
+def test_pdf_ocr_empty_output_warns(tmp_path, pdf_factory, monkeypatch) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    _install_fake_tesseract(monkeypatch, stdout=b"", stderr=b"")
+
+    extraction = extract_pdf(path, ocr=True)
+
+    assert extraction.pages[0].markdown == ""
+    assert any("OCR found no text on page(s) 1" in item for item in extraction.warnings)
+
+
+def test_pdf_ocr_rejects_markitdown(tmp_path, pdf_factory) -> None:
+    path = pdf_factory(tmp_path / "sample.pdf")
+
+    with pytest.raises(ConversionError, match="OCR requires the pymupdf4llm"):
+        extract_pdf(path, engine="markitdown", ocr=True)
+
+
+def test_pdf_ocr_rejects_password_protected(tmp_path) -> None:
+    import pymupdf
+
+    path = tmp_path / "protected.pdf"
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "secret text")
+    document.save(
+        str(path),
+        encryption=pymupdf.PDF_ENCRYPT_AES_256,
+        owner_pw="owner",
+        user_pw="user",
+    )
+    document.close()
+
+    with pytest.raises(ConversionError, match="password protected"):
+        extract_pdf(path, ocr=True)
+
+
+def test_pdf_ocr_real_tesseract(tmp_path, scanned_pdf_factory) -> None:
+    if shutil.which("tesseract") is None:
+        pytest.skip("tesseract is not installed")
+    path = scanned_pdf_factory(tmp_path / "scan.pdf", pages=("HELLO OCR WORLD",))
+
+    extraction = extract_pdf(path, ocr=True)
+
+    assert "OCR" in extraction.raw_text.upper()
+    assert extraction.pages[0].markdown.strip()
