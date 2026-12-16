@@ -132,3 +132,34 @@ def pptx_factory():
 @pytest.fixture
 def pdf_factory():
     return make_pdf
+
+
+def make_scanned_pdf(
+    path: Path,
+    *,
+    pages: tuple[str, ...] = ("Scanned OCR test line",),
+) -> Path:
+    """Create an image-only PDF with no text layer, using PyMuPDF only."""
+    import pymupdf
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    document = pymupdf.open()
+    for text in pages:
+        source = pymupdf.open()
+        source_page = source.new_page(width=595, height=842)
+        if text:
+            source_page.insert_text((72, 100), text, fontsize=20)
+        png = source_page.get_pixmap(
+            dpi=200, colorspace=pymupdf.csRGB, alpha=False
+        ).tobytes("png")
+        source.close()
+        page = document.new_page(width=595, height=842)
+        page.insert_image(page.rect, stream=png)
+    document.save(str(path), garbage=3, deflate=True)
+    document.close()
+    return path
+
+
+@pytest.fixture
+def scanned_pdf_factory():
+    return make_scanned_pdf

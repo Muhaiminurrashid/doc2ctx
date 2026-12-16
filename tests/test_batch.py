@@ -321,3 +321,56 @@ def test_failed_reconversion_preserves_previous_split_output(
     assert output.exists()
     assert "a.docx" in cache.entries
     assert cache.entries["a.docx"].split is True
+
+
+def test_sync_reconverts_when_ocr_settings_change(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    sync_folder(tmp_path)
+
+    report = sync_folder(tmp_path, ocr=True, ocr_lang="eng")
+
+    assert report.converted == 1
+    cache = load_cache(
+        tmp_path, cache_config("gpt-4o", "auto", ocr=True, ocr_lang="eng")
+    )
+    assert cache.config_matches
+    assert "a.docx" in cache.entries
+
+
+def test_failed_reconversion_under_changed_config_not_cached(
+    tmp_path, docx_factory
+) -> None:
+    source = docx_factory(tmp_path / "a.docx")
+    sync_folder(tmp_path)
+    output = tmp_path / ".doc2ctx" / "a.md"
+    assert output.exists()
+    source.write_bytes(b"broken")
+
+    report = sync_folder(tmp_path, ocr=True)
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", ocr=True))
+
+    assert report.failed == 1
+    assert cache.config_matches
+    assert "a.docx" not in cache.entries
+    assert not output.exists()
+
+
+def test_sync_reconverts_when_ocr_language_changes(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    sync_folder(tmp_path, ocr=True, ocr_lang="eng")
+
+    report = sync_folder(tmp_path, ocr=True, ocr_lang="ben")
+    assert report.converted == 1
+
+    cached = sync_folder(tmp_path, ocr=True, ocr_lang="eng")
+    assert cached.converted == 1
+    assert cached.cached == 0
+
+
+def test_sync_ignores_ocr_language_without_ocr(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    sync_folder(tmp_path)
+
+    report = sync_folder(tmp_path, ocr_lang="ben")
+
+    assert report.cached == 1

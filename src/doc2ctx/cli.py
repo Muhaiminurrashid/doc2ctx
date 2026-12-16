@@ -26,6 +26,17 @@ def main() -> None:
     """Convert documents into clean, token-efficient Markdown context."""
 
 
+def _validate_ocr_options(ocr: bool, pdf_engine: str, ocr_lang: str) -> None:
+    if not ocr:
+        return
+    if pdf_engine == "markitdown":
+        typer.echo("error: OCR requires the pymupdf4llm PDF engine", err=True)
+        raise typer.Exit(1)
+    if not ocr_lang.strip():
+        typer.echo("error: OCR language must not be empty", err=True)
+        raise typer.Exit(1)
+
+
 def _format_tokens(value: int) -> str:
     return f"~{value:,}"
 
@@ -69,6 +80,12 @@ def convert(
     pdf_engine: str = typer.Option(
         "auto", "--pdf-engine", help="PDF engine: auto, pymupdf4llm or markitdown."
     ),
+    ocr: bool = typer.Option(
+        False, "--ocr", help="OCR scanned PDF pages with Tesseract."
+    ),
+    ocr_lang: str = typer.Option(
+        "eng", "--ocr-lang", help="Tesseract language(s), e.g. eng or eng+ben."
+    ),
     model: str = typer.Option(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
     ),
@@ -90,6 +107,7 @@ def convert(
     if path.is_file() and combine:
         typer.echo("error: --combine needs a folder", err=True)
         raise typer.Exit(1)
+    _validate_ocr_options(ocr, pdf_engine, ocr_lang)
 
     if path.is_dir():
         report = convert_folder(
@@ -97,6 +115,8 @@ def convert(
             as_text=text,
             pdf_engine=pdf_engine,
             model=model,
+            ocr=ocr,
+            ocr_lang=ocr_lang,
             split=split,
             combine=combine,
             force=force,
@@ -122,6 +142,8 @@ def convert(
             as_text=text,
             pdf_engine=pdf_engine,
             model=model,
+            ocr=ocr,
+            ocr_lang=ocr_lang,
             split=split,
             force=force,
         )
@@ -153,6 +175,12 @@ def sync(
     pdf_engine: str = typer.Option(
         "auto", "--pdf-engine", help="PDF engine: auto, pymupdf4llm or markitdown."
     ),
+    ocr: bool = typer.Option(
+        False, "--ocr", help="OCR scanned PDF pages with Tesseract."
+    ),
+    ocr_lang: str = typer.Option(
+        "eng", "--ocr-lang", help="Tesseract language(s), e.g. eng or eng+ben."
+    ),
     model: str = typer.Option(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
     ),
@@ -168,11 +196,14 @@ def sync(
     if not root.is_dir():
         typer.echo(f"error: not a folder: {root}", err=True)
         raise typer.Exit(1)
+    _validate_ocr_options(ocr, pdf_engine, ocr_lang)
 
     report = sync_folder(
         root,
         pdf_engine=pdf_engine,
         model=model,
+        ocr=ocr,
+        ocr_lang=ocr_lang,
         split=split,
         combine=combine,
     )
@@ -191,6 +222,12 @@ def init(
     pdf_engine: str = typer.Option(
         "auto", "--pdf-engine", help="PDF engine: auto, pymupdf4llm or markitdown."
     ),
+    ocr: bool = typer.Option(
+        False, "--ocr", help="OCR scanned PDF pages with Tesseract."
+    ),
+    ocr_lang: str = typer.Option(
+        "eng", "--ocr-lang", help="Tesseract language(s), e.g. eng or eng+ben."
+    ),
     model: str = typer.Option(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
     ),
@@ -208,16 +245,25 @@ def init(
     if not root.is_dir():
         typer.echo(f"error: not a folder: {root}", err=True)
         raise typer.Exit(1)
+    _validate_ocr_options(ocr, pdf_engine, ocr_lang)
 
     split_mode = split
     if split_mode is None:
-        existing = load_matching_cache(root.resolve(), model, pdf_engine)
+        existing = load_matching_cache(
+            root.resolve(),
+            model,
+            pdf_engine,
+            ocr=ocr,
+            ocr_lang=ocr_lang,
+        )
         split_mode = bool(existing.config.get("split")) if existing.entries else False
 
     report = sync_folder(
         root,
         pdf_engine=pdf_engine,
         model=model,
+        ocr=ocr,
+        ocr_lang=ocr_lang,
         split=split_mode,
         combine=combine,
     )
@@ -239,14 +285,28 @@ def summary(
     pdf_engine: str = typer.Option(
         "auto", "--pdf-engine", help="PDF engine: auto, pymupdf4llm or markitdown."
     ),
+    ocr: bool = typer.Option(
+        False, "--ocr", help="OCR scanned PDF pages with Tesseract."
+    ),
+    ocr_lang: str = typer.Option(
+        "eng", "--ocr-lang", help="Tesseract language(s), e.g. eng or eng+ben."
+    ),
     model: str = typer.Option(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
     ),
     verbose: bool = typer.Option(False, "--verbose", help="Show per-file details."),
 ) -> None:
     """Report raw versus clean token counts."""
+    _validate_ocr_options(ocr, pdf_engine, ocr_lang)
     if len(paths) == 1 and paths[0].is_dir():
-        _summary_folder(paths[0], pdf_engine=pdf_engine, model=model, verbose=verbose)
+        _summary_folder(
+            paths[0],
+            pdf_engine=pdf_engine,
+            model=model,
+            ocr=ocr,
+            ocr_lang=ocr_lang,
+            verbose=verbose,
+        )
         return
 
     results = []
@@ -255,7 +315,15 @@ def summary(
             typer.echo(f"warning: skipped {path}: not a file", err=True)
             continue
         try:
-            results.append(analyze_file(path, pdf_engine=pdf_engine, model=model))
+            results.append(
+                analyze_file(
+                    path,
+                    pdf_engine=pdf_engine,
+                    model=model,
+                    ocr=ocr,
+                    ocr_lang=ocr_lang,
+                )
+            )
         except ConversionError as exc:
             typer.echo(f"warning: skipped {path.name}: {exc}", err=True)
 
@@ -285,9 +353,17 @@ def summary(
     )
 
 
-def _summary_folder(root: Path, *, pdf_engine: str, model: str, verbose: bool) -> None:
+def _summary_folder(
+    root: Path,
+    *,
+    pdf_engine: str,
+    model: str,
+    ocr: bool,
+    ocr_lang: str,
+    verbose: bool,
+) -> None:
     root = root.resolve()
-    cache = load_matching_cache(root, model, pdf_engine)
+    cache = load_matching_cache(root, model, pdf_engine, ocr=ocr, ocr_lang=ocr_lang)
 
     if cache.entries and cache.config_matches:
         if verbose:
@@ -311,7 +387,15 @@ def _summary_folder(root: Path, *, pdf_engine: str, model: str, verbose: bool) -
     results = []
     for path in iter_documents(root):
         try:
-            results.append(analyze_file(path, pdf_engine=pdf_engine, model=model))
+            results.append(
+                analyze_file(
+                    path,
+                    pdf_engine=pdf_engine,
+                    model=model,
+                    ocr=ocr,
+                    ocr_lang=ocr_lang,
+                )
+            )
         except ConversionError as exc:
             typer.echo(f"warning: skipped {path.relative_to(root)}: {exc}", err=True)
 

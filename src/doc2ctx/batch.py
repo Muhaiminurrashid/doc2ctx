@@ -143,6 +143,8 @@ def convert_folder(
     as_text: bool = False,
     pdf_engine: str = "auto",
     model: str = DEFAULT_MODEL,
+    ocr: bool = False,
+    ocr_lang: str = "eng",
     split: bool = False,
     combine: bool = False,
     force: bool = False,
@@ -168,6 +170,8 @@ def convert_folder(
                 as_text=as_text,
                 pdf_engine=pdf_engine,
                 model=model,
+                ocr=ocr,
+                ocr_lang=ocr_lang,
                 output=outputs[source],
                 split=split,
                 force=force,
@@ -222,6 +226,8 @@ def sync_folder(
     *,
     pdf_engine: str = "auto",
     model: str = DEFAULT_MODEL,
+    ocr: bool = False,
+    ocr_lang: str = "eng",
     split: bool = False,
     combine: bool = False,
 ) -> BatchReport:
@@ -229,7 +235,7 @@ def sync_folder(
     root = root.resolve()
     cache_dir(root).mkdir(parents=True, exist_ok=True)
 
-    config = cache_config(model, pdf_engine, split=split)
+    config = cache_config(model, pdf_engine, split=split, ocr=ocr, ocr_lang=ocr_lang)
     cache = load_cache(root, config)
     report = BatchReport(root=root, warnings=list(cache.warnings))
 
@@ -259,6 +265,8 @@ def sync_folder(
                 output=output_path,
                 pdf_engine=pdf_engine,
                 model=model,
+                ocr=ocr,
+                ocr_lang=ocr_lang,
                 split=split,
                 force=True,
             )
@@ -268,8 +276,11 @@ def sync_folder(
             report.items.append(
                 BatchItem(source, "failed", output_path, message=str(exc))
             )
-            if previous is not None and _entry_outputs_exist(root, previous):
-                entries[rel] = previous
+            if previous is not None:
+                if cache.config_matches and _entry_outputs_exist(root, previous):
+                    entries[rel] = previous
+                else:
+                    _delete_entry_outputs(root, previous)
             continue
 
         if not result.markdown.strip():
