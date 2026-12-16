@@ -64,15 +64,29 @@ def test_cache_config_includes_ocr_settings() -> None:
     default = cache_config("gpt-4o", "auto")
     assert default["ocr"] is False
     assert default["ocr_lang"] == "eng"
+    assert default["ocr_engine"] == "auto"
 
     configured = cache_config("gpt-4o", "auto", ocr=True, ocr_lang="eng+ben")
     assert configured["ocr"] is True
     assert configured["ocr_lang"] == "eng+ben"
+    assert configured["ocr_engine"] in {"tesseract", "rapidocr"}
 
     assert cache_config("gpt-4o", "auto", ocr_lang=" ben ")["ocr_lang"] == "eng"
     assert (
         cache_config("gpt-4o", "auto", ocr=True, ocr_lang=" ben ")["ocr_lang"] == "ben"
     )
+    assert (cache_config("gpt-4o", "auto", ocr=True, ocr_engine=" RAPIDOCR "))[
+        "ocr_engine"
+    ] == "rapidocr"
+    assert cache_config("gpt-4o", "auto", ocr_engine="rapidocr")["ocr_engine"] == "auto"
+
+
+def test_cache_config_resolves_auto_ocr_engine(monkeypatch) -> None:
+    monkeypatch.setattr("doc2ctx.cache.shutil.which", lambda name: "/usr/bin/tesseract")
+    assert cache_config("gpt-4o", "auto", ocr=True)["ocr_engine"] == "tesseract"
+
+    monkeypatch.setattr("doc2ctx.cache.shutil.which", lambda name: None)
+    assert cache_config("gpt-4o", "auto", ocr=True)["ocr_engine"] == "rapidocr"
 
 
 def test_save_and_load_round_trip_with_parts(tmp_path: Path) -> None:

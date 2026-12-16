@@ -145,6 +145,7 @@ def convert_folder(
     model: str = DEFAULT_MODEL,
     ocr: bool = False,
     ocr_lang: str = "eng",
+    ocr_engine: str = "auto",
     split: bool = False,
     combine: bool = False,
     force: bool = False,
@@ -172,6 +173,7 @@ def convert_folder(
                 model=model,
                 ocr=ocr,
                 ocr_lang=ocr_lang,
+                ocr_engine=ocr_engine,
                 output=outputs[source],
                 split=split,
                 force=force,
@@ -228,6 +230,7 @@ def sync_folder(
     model: str = DEFAULT_MODEL,
     ocr: bool = False,
     ocr_lang: str = "eng",
+    ocr_engine: str = "auto",
     split: bool = False,
     combine: bool = False,
 ) -> BatchReport:
@@ -235,7 +238,14 @@ def sync_folder(
     root = root.resolve()
     cache_dir(root).mkdir(parents=True, exist_ok=True)
 
-    config = cache_config(model, pdf_engine, split=split, ocr=ocr, ocr_lang=ocr_lang)
+    config = cache_config(
+        model,
+        pdf_engine,
+        split=split,
+        ocr=ocr,
+        ocr_lang=ocr_lang,
+        ocr_engine=ocr_engine,
+    )
     cache = load_cache(root, config)
     report = BatchReport(root=root, warnings=list(cache.warnings))
 
@@ -267,6 +277,7 @@ def sync_folder(
                 model=model,
                 ocr=ocr,
                 ocr_lang=ocr_lang,
+                ocr_engine=ocr_engine,
                 split=split,
                 force=True,
             )

@@ -16,6 +16,7 @@ def extract(
     pdf_engine: str = "auto",
     ocr: bool = False,
     ocr_lang: str = "eng",
+    ocr_engine: str = "auto",
 ) -> Extraction:
     """Extract a document into per-page Markdown.
 
@@ -27,7 +28,13 @@ def extract(
     if suffix == ".pdf":
         from .pdf import extract_pdf
 
-        return extract_pdf(path, engine=pdf_engine, ocr=ocr, ocr_lang=ocr_lang)
+        return extract_pdf(
+            path,
+            engine=pdf_engine,
+            ocr=ocr,
+            ocr_lang=ocr_lang,
+            ocr_engine=ocr_engine,
+        )
 
     if suffix == ".pptx":
         from .pptx import extract_pptx
