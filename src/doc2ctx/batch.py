@@ -23,7 +23,11 @@ from .discovery import iter_documents
 from .index import rebuild_index, top_headings
 from .model import ConversionError
 from .pipeline import ConversionResult, convert_file
-from .split import combine_markdown
+from .split import (
+    COMBINED_MARKDOWN_MARKER,
+    COMBINED_PLAIN_MARKER,
+    combine_markdown,
+)
 from .tokens import DEFAULT_MODEL
 
 
@@ -38,6 +42,21 @@ def _delete_entry_outputs(root: Path, entry: CacheEntry | None) -> None:
     outputs = [part.output for part in entry.parts] if entry.parts else [entry.output]
     for output in outputs:
         delete_owned_output(root, output)
+
+
+def _is_generated_combined(path: Path) -> bool:
+    try:
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            lines = [handle.readline().strip() for _ in range(3)]
+    except OSError:
+        return False
+    if lines[0] == "# Combined Course":
+        return lines[1] == COMBINED_MARKDOWN_MARKER or lines[2].startswith(
+            "<!-- source:"
+        )
+    if lines[0] == "Combined Course":
+        return lines[2] == COMBINED_PLAIN_MARKER or lines[2].startswith("Source:")
+    return False
 
 
 def _write_combined(root: Path, entries: dict[str, CacheEntry]) -> Path | None:
@@ -96,6 +115,34 @@ class BatchReport:
         return self.counts["cached"]
 
 
+def _path_key(path: Path | str) -> str:
+    return Path(path).as_posix().casefold()
+
+
+def _path_conflicts(path: Path | str, used: set[str]) -> bool:
+    key = _path_key(path)
+    return any(
+        key == item or key.startswith(f"{item}/") or item.startswith(f"{key}/")
+        for item in used
+    )
+
+
+def _unique_beside_output(source: Path, suffix: str, used: set[str]) -> Path:
+    base = source.parent
+    name = source.name
+    while _path_conflicts(base / f"{name}{suffix}", used):
+        if base.parent == base:
+            break
+        name = f"{base.name}__{name}"
+        base = base.parent
+    output = base / f"{name}{suffix}"
+    counter = 2
+    while _path_conflicts(output, used):
+        output = base / f"{name}-{counter}{suffix}"
+        counter += 1
+    return output
+
+
 def plan_outputs_beside(
     files: list[Path],
     as_text: bool = False,
@@ -103,37 +150,45 @@ def plan_outputs_beside(
 ) -> dict[Path, Path]:
     """Map each source to a unique output next to it."""
     suffix = ".txt" if as_text else ".md"
-    used = set(reserved or ())
+    used = {_path_key(path) for path in reserved or ()}
     initial = {source: source.with_suffix(suffix) for source in files}
-    counts = Counter(initial.values())
+    counts = Counter(_path_key(output) for output in initial.values())
     mapping: dict[Path, Path] = {}
     for source in files:
         output = initial[source]
-        if counts[output] > 1 or output in used:
-            output = source.parent / f"{source.name}{suffix}"
-        counter = 2
-        while output in used:
-            output = source.parent / f"{source.name}-{counter}{suffix}"
-            counter += 1
+        if counts[_path_key(output)] > 1 or _path_conflicts(output, used):
+            output = _unique_beside_output(source, suffix, used)
         mapping[source] = output
-        used.add(output)
+        used.add(_path_key(output))
     return mapping
 
 
-def plan_outputs(root: Path, files: list[Path]) -> dict[Path, str]:
+def plan_outputs(
+    root: Path, files: list[Path], reserved: set[Path | str] | None = None
+) -> dict[Path, str]:
     """Map each source to a unique output path under ``.doc2ctx``."""
+    initial: dict[Path, Path] = {}
+    for source in files:
+        rel = source.relative_to(root)
+        initial[source] = Path(CACHE_DIR) / rel.with_suffix(".md")
+
+    counts = Counter(_path_key(output) for output in initial.values())
+    used = {_path_key(path) for path in reserved or ()}
     mapping: dict[Path, str] = {}
     for source in files:
         rel = source.relative_to(root)
-        mapping[source] = (Path(CACHE_DIR) / rel.with_suffix(".md")).as_posix()
-
-    counts = Counter(mapping.values())
-    for source, output in list(mapping.items()):
-        if counts[output] > 1:
-            rel = source.relative_to(root)
-            mapping[source] = (
-                Path(CACHE_DIR) / rel.parent / f"{rel.name}.md"
-            ).as_posix()
+        output = initial[source]
+        if counts[_path_key(output)] > 1 or _path_conflicts(output, used):
+            output = Path(CACHE_DIR) / rel.parent / f"{rel.name}.md"
+        if _path_conflicts(output, used):
+            flat = rel.as_posix().replace("/", "__")
+            output = Path(CACHE_DIR) / f"{flat}.md"
+        counter = 2
+        while _path_conflicts(output, used):
+            output = Path(CACHE_DIR) / f"{flat}-{counter}.md"
+            counter += 1
+        mapping[source] = output.as_posix()
+        used.add(_path_key(output))
     return mapping
 
 
@@ -217,8 +272,14 @@ def convert_folder(
                     combine_markdown(combined_chunks, plain=as_text), encoding="utf-8"
                 )
                 report.combined = combined_destination
-        elif not report.failed:
-            combined_destination.unlink(missing_ok=True)
+        elif not report.failed and combined_destination.exists():
+            if force or _is_generated_combined(combined_destination):
+                combined_destination.unlink()
+            else:
+                report.warnings.append(
+                    f"{combined_destination.name}: kept existing file; "
+                    "use --force to remove"
+                )
 
     return report
 
@@ -250,13 +311,23 @@ def sync_folder(
     report = BatchReport(root=root, warnings=list(cache.warnings))
 
     files = iter_documents(root)
-    outputs = plan_outputs(root, files)
+    outputs = plan_outputs(
+        root,
+        files,
+        reserved={Path(CACHE_DIR) / "INDEX.md", Path(CACHE_DIR) / "course.md"},
+    )
     entries: dict[str, CacheEntry] = {}
-    current: set[str] = set()
+    current = {source.relative_to(root).as_posix() for source in files}
+
+    for rel, entry in cache.entries.items():
+        if rel in current:
+            continue
+        _delete_entry_outputs(root, entry)
+        report.counts["removed"] += 1
+        report.items.append(BatchItem(root / rel, "removed", root / entry.output))
 
     for source in files:
         rel = source.relative_to(root).as_posix()
-        current.add(rel)
         output_rel = outputs[source]
         output_path = root / output_rel
         digest = hash_file(source)
@@ -264,6 +335,9 @@ def sync_folder(
 
         hit = cache.get(rel, digest, output_rel)
         if hit is not None:
+            stat = source.stat()
+            hit.size = stat.st_size
+            hit.mtime = stat.st_mtime
             entries[rel] = hit
             report.counts["cached"] += 1
             report.items.append(BatchItem(source, "cached", output_path))
@@ -358,13 +432,6 @@ def sync_folder(
         report.counts[status] += 1
         report.items.append(BatchItem(source, status, output_path, result=result))
 
-    for rel, entry in cache.entries.items():
-        if rel in current:
-            continue
-        _delete_entry_outputs(root, entry)
-        report.counts["removed"] += 1
-        report.items.append(BatchItem(root / rel, "removed", root / entry.output))
-
     cache.entries = entries
     cache.config = config
     cache.config_matches = True
@@ -379,9 +446,17 @@ def sync_folder(
     }
     save_cache(cache)
     if combine:
-        report.combined = _write_combined(root, entries)
-        if report.combined is None:
-            (root / CACHE_DIR / "course.md").unlink(missing_ok=True)
+        course = root / CACHE_DIR / "course.md"
+        if report.failed:
+            report.warnings.append(
+                "course.md: combine skipped after conversion failures"
+            )
+        elif course.exists() and not _is_generated_combined(course):
+            report.warnings.append("course.md: kept existing file")
+        else:
+            report.combined = _write_combined(root, entries)
+            if report.combined is None:
+                course.unlink(missing_ok=True)
     rebuild_index(root, cache)
     report.cache = cache
     return report

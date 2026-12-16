@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from types import SimpleNamespace
 
@@ -108,7 +109,7 @@ def test_sync_and_summary_cached_folder(tmp_path, docx_factory, runner) -> None:
     assert sync_result.exit_code == 0
     assert "sync: 1 converted" in sync_result.output
     assert summary_result.exit_code == 0
-    assert "Files converted: 1" in summary_result.output
+    assert "Files in cache: 1" in summary_result.output
     assert "Raw extracted text:" in summary_result.output
 
 
@@ -128,7 +129,7 @@ def test_sync_split_combine_verbose(tmp_path, docx_factory, runner) -> None:
 
     summary = runner.invoke(app, ["summary", str(tmp_path)])
     assert summary.exit_code == 0
-    assert "Files converted: 1" in summary.output
+    assert "Files in cache: 1" in summary.output
 
 
 def test_init_creates_instructions_and_preserves_split(
@@ -245,6 +246,66 @@ def test_summary_folder_without_cache(tmp_path, docx_factory, runner) -> None:
 
     assert result.exit_code == 0
     assert "no cache; run `doc2ctx sync .`" in result.output
+
+
+def test_summary_reanalyzes_stale_cache(tmp_path, docx_factory, runner) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+    sync_result = runner.invoke(app, ["sync", str(tmp_path)])
+    assert sync_result.exit_code == 0
+
+    docx_factory(source, sections=("Alpha",))
+    result = runner.invoke(app, ["summary", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "cache is stale" in result.output
+    assert "Files analyzed: 1" in result.output
+    assert "Files in cache: 1" not in result.output
+
+
+def test_summary_detects_new_document(tmp_path, docx_factory, runner) -> None:
+    docx_factory(tmp_path / "one.docx")
+    assert runner.invoke(app, ["sync", str(tmp_path)]).exit_code == 0
+    docx_factory(tmp_path / "two.docx")
+
+    result = runner.invoke(app, ["summary", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "cache is stale" in result.output
+    assert "Files analyzed: 2" in result.output
+
+
+def test_summary_refreshes_touched_cache_entry(tmp_path, docx_factory, runner) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+    assert runner.invoke(app, ["sync", str(tmp_path)]).exit_code == 0
+    stat = source.stat()
+    os.utime(source, (stat.st_atime, stat.st_mtime + 10))
+    assert runner.invoke(app, ["sync", str(tmp_path)]).exit_code == 0
+
+    result = runner.invoke(app, ["summary", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "cache is stale" not in result.output
+    assert "Files in cache: 1" in result.output
+
+
+def test_sync_returns_nonzero_on_conversion_failure(tmp_path, runner) -> None:
+    (tmp_path / "broken.docx").write_bytes(b"broken")
+
+    result = runner.invoke(app, ["sync", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "1 failed" in result.output
+    assert "warning:" in result.output
+
+
+def test_init_returns_nonzero_on_conversion_failure(tmp_path, runner) -> None:
+    (tmp_path / "broken.docx").write_bytes(b"broken")
+
+    result = runner.invoke(app, ["init", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert (tmp_path / "AGENTS.md").exists()
+    assert (tmp_path / "CLAUDE.md").exists()
 
 
 def test_summary_empty_folder(tmp_path, runner) -> None:

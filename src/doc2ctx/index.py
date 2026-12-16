@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .cache import CACHE_DIR, Cache
+from .markdown import escape_table_cell
 from .split import iter_headings
 
 EMPHASIS = re.compile(r"(?:\*\*|__|\*|_)(.+?)(?:\*\*|__|\*|_)")
@@ -25,12 +26,6 @@ def top_headings(markdown: str) -> list[str]:
         return []
     top = min(level for level, _ in found)
     return [text for level, text in found if level == top]
-
-
-def _cell(text: str) -> str:
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-    escaped = normalized.replace("\\", "\\\\").replace("|", "\\|")
-    return escaped.replace("\n", " ").strip()
 
 
 def _link(output: str) -> str:
@@ -78,11 +73,11 @@ def rebuild_index(root: Path, cache: Cache) -> Path:
                     "| "
                     + " | ".join(
                         [
-                            f"`{_cell(rel)}` ({position}/{total})",
-                            _cell(_link(part.output)),
+                            f"`{escape_table_cell(rel)}` ({position}/{total})",
+                            escape_table_cell(_link(part.output)),
                             str(part.pages) if part.pages else "—",
                             f"~{part.tokens:,}",
-                            _cell(part.title),
+                            escape_table_cell(part.title),
                         ]
                     )
                     + " |"
@@ -94,11 +89,11 @@ def rebuild_index(root: Path, cache: Cache) -> Path:
             "| "
             + " | ".join(
                 [
-                    f"`{_cell(rel)}`",
-                    _cell(_link(entry.output)),
+                    f"`{escape_table_cell(rel)}`",
+                    escape_table_cell(_link(entry.output)),
                     str(entry.pages),
                     f"~{entry.clean_tokens:,}",
-                    _cell(headings),
+                    escape_table_cell(headings),
                 ]
             )
             + " |"

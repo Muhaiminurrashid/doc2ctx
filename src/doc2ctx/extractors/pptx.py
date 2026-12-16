@@ -4,23 +4,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..markdown import escape_table_cell, table_markdown
 from ..model import ConversionError, Extraction, Page
 
 
 def _table_markdown(table) -> str:
-    rows: list[list[str]] = []
-    for row in table.rows:
-        cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
-        rows.append(cells)
-    if not rows:
-        return ""
-
-    width = max(len(row) for row in rows)
-    rows = [row + [""] * (width - len(row)) for row in rows]
-    header = "| " + " | ".join(rows[0]) + " |"
-    divider = "| " + " | ".join("---" for _ in range(width)) + " |"
-    body = ["| " + " | ".join(row) + " |" for row in rows[1:]]
-    return "\n".join([header, divider, *body])
+    rows = [[escape_table_cell(cell.text) for cell in row.cells] for row in table.rows]
+    return table_markdown(rows)
 
 
 def _shape_text(shape) -> list[str]:
