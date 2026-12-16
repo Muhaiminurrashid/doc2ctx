@@ -13,7 +13,54 @@ from doc2ctx.extractors import extract
 from doc2ctx.extractors.docx import extract_docx
 from doc2ctx.extractors.pdf import extract_pdf
 from doc2ctx.extractors.pptx import extract_pptx
+from doc2ctx.markdown import escape_table_cell
 from doc2ctx.model import ConversionError, Page
+
+
+def test_escape_table_cell() -> None:
+    assert escape_table_cell("a|b") == r"a\|b"
+    assert escape_table_cell("a\\b") == r"a\\b"
+    assert escape_table_cell("line one\r\nline two") == "line one line two"
+
+
+def test_docx_table_escapes_pipes_and_newlines(tmp_path) -> None:
+    from docx import Document
+
+    path = tmp_path / "table.docx"
+    document = Document()
+    table = document.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "Name"
+    table.cell(0, 1).text = "Value"
+    table.cell(1, 0).text = "a|b"
+    table.cell(1, 1).text = "line one\nline two"
+    document.save(str(path))
+
+    markdown = extract_docx(path).pages[0].markdown
+
+    assert r"a\|b" in markdown
+    assert "line one line two" in markdown
+
+
+def test_pptx_table_escapes_pipes_and_newlines(tmp_path) -> None:
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    path = tmp_path / "table.pptx"
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    table = slide.shapes.add_table(
+        2, 2, Inches(1), Inches(1), Inches(4), Inches(1)
+    ).table
+    table.cell(0, 0).text = "Name"
+    table.cell(0, 1).text = "Value"
+    table.cell(1, 0).text = "a|b"
+    table.cell(1, 1).text = "line one\nline two"
+    presentation.save(str(path))
+
+    markdown = extract_pptx(path).pages[0].markdown
+
+    assert r"a\|b" in markdown
+    assert "line one line two" in markdown
 
 
 def test_docx_extracts_headings_lists_and_tables(tmp_path, docx_factory) -> None:

@@ -89,6 +89,16 @@ def test_clean_markdown_normalises_whitespace() -> None:
     assert clean_markdown("   ") == ""
 
 
+def test_to_plain_text_unescapes_table_cells() -> None:
+    markdown = "| A | B |\n| --- | --- |\n| a\\|b | C:\\\\tmp |\n"
+
+    text = to_plain_text(markdown)
+
+    assert "a|b" in text
+    assert "C:\\tmp" in text
+    assert "\\\\" not in text
+
+
 def test_to_plain_text_removes_markup_but_keeps_words() -> None:
     markdown = (
         "<!-- page 1 -->\n\n"

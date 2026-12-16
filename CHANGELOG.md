@@ -5,6 +5,30 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-16
+
+### Added
+
+- Output planning now reserves generated `INDEX.md` and `course.md` names and
+  disambiguates case-insensitive or nested path collisions.
+- `summary` detects added, changed and missing documents, and refreshes cached
+  file metadata after a sync hit.
+- Shared Markdown table-cell escaping for DOCX, PPTX and `INDEX.md`.
+
+### Fixed
+
+- `sync` and `init` now exit nonzero after conversion failures and show
+  warnings without requiring `--verbose`.
+- Malformed cache JSON and malformed cache entry metadata are handled without
+  crashing or silently dropping valid entries.
+- Combined course files no longer delete user-owned files; stale generated
+  files are still cleaned up.
+- Removals run before conversions so a new source can safely reuse a deleted
+  source's output path.
+- Plain-text output unescapes table-cell pipes and backslashes correctly.
+- `convert --combine` keeps an existing course file and warns instead of
+  deleting it when there is nothing to combine.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added
@@ -99,6 +123,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Rename the project, distribution, CLI command and cache directory from
   `doc2md`/`.doc2md` to `doc2ctx`/`.doc2ctx`. Old caches are not read.
 
+[0.6.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.2.0...v0.3.0

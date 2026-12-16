@@ -27,7 +27,7 @@ Install the latest release wheel:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.5.0/doc2ctx-0.5.0-py3-none-any.whl
+pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.6.0/doc2ctx-0.6.0-py3-none-any.whl
 ```
 
 Windows activation:
@@ -39,7 +39,7 @@ Windows activation:
 Or install a specific git ref:
 
 ```bash
-pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.5.0"
+pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.6.0"
 ```
 
 For development, clone first:
@@ -139,7 +139,8 @@ doc2ctx sync course/ --ocr --ocr-lang eng
 ```
 
 `sync` writes to `<folder>/.doc2ctx/`, updates the cache and index, removes
-outputs for deleted sources, and prints one summary line.
+outputs for deleted sources, and prints one summary line. It exits nonzero when
+any file fails to convert.
 
 ### `init`
 
@@ -272,8 +273,9 @@ Run `doc2ctx <command> --help` for the complete reference.
   `libreoffice` is on `PATH`.
 - **Output already exists:** pass `--force` to `convert`, or use `sync` for
   managed outputs.
-- **Documents under a hidden directory are skipped:** discovery ignores hidden
-  directories and files by design.
+- **Documents under a skipped directory are ignored:** discovery ignores hidden
+  entries plus `.venv`, `venv`, `node_modules`, `__pycache__`, `build` and
+  `dist` by design.
 
 ## Development
 

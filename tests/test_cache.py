@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from doc2ctx.cache import (
     CACHE_DIR,
     Cache,
@@ -115,15 +117,60 @@ def test_save_and_load_round_trip_with_parts(tmp_path: Path) -> None:
     assert not list(cache_dir(tmp_path).glob("*.tmp"))
 
 
-def test_corrupt_cache_starts_fresh_with_warning(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "payload",
+    ["{not json", "[]", "null", "42", '"text"', '{"entries": "x"}', '{"entries": []}'],
+)
+def test_corrupt_cache_starts_fresh_with_warning(tmp_path: Path, payload: str) -> None:
     directory = cache_dir(tmp_path)
     directory.mkdir()
-    cache_path(tmp_path).write_text("{not json", encoding="utf-8")
+    cache_path(tmp_path).write_text(payload, encoding="utf-8")
 
     cache = load_cache(tmp_path, cache_config("gpt-4o", "auto"))
 
     assert cache.entries == {}
     assert any("cache unreadable" in item for item in cache.warnings)
+
+
+def test_malformed_entry_fields_do_not_drop_entry(tmp_path: Path) -> None:
+    directory = cache_dir(tmp_path)
+    directory.mkdir()
+    cache_path(tmp_path).write_text(
+        """
+        {
+          "entries": {
+            "a.docx": {
+              "hash": "h",
+              "output": ".doc2ctx/a.md",
+              "headings": null,
+              "warnings": "oops",
+              "parts": [null, {"output": ".doc2ctx/a-01.md"}]
+            }
+          }
+        }
+        """,
+        encoding="utf-8",
+    )
+
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto"))
+
+    entry = cache.entries["a.docx"]
+    assert entry.headings == []
+    assert entry.warnings == []
+    assert [part.output for part in entry.parts] == [".doc2ctx/a-01.md"]
+
+
+def test_cache_ignores_non_object_metadata(tmp_path: Path) -> None:
+    directory = cache_dir(tmp_path)
+    directory.mkdir()
+    cache_path(tmp_path).write_text(
+        '{"entries": {}, "config": [], "last_run": []}', encoding="utf-8"
+    )
+
+    cache = load_cache(tmp_path, cache_config("gpt-4o", "auto"))
+
+    assert cache.stored_config == {}
+    assert cache.last_run == {}
 
 
 def test_config_mismatch_disables_hits(tmp_path: Path) -> None:

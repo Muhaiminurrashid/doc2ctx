@@ -7,7 +7,7 @@ from pathlib import Path
 import typer
 
 from .batch import BatchReport, convert_folder, sync_folder
-from .cache import load_matching_cache
+from .cache import CacheEntry, load_matching_cache
 from .discovery import iter_documents
 from .extractors.pdf import OCR_ENGINES
 from .init import update_instructions
@@ -112,7 +112,9 @@ def convert(
         False, "--split", help="Split output by top-level headings."
     ),
     combine: bool = typer.Option(
-        False, "--combine", help="Also merge folder output into course.md."
+        False,
+        "--combine",
+        help="Also merge folder output into course.md or course.txt.",
     ),
     force: bool = typer.Option(
         False, "--force", help="Overwrite existing output files."
@@ -149,7 +151,7 @@ def convert(
         )
         if verbose:
             _print_batch(report)
-        elif report.failed:
+        elif report.warnings:
             for warning in report.warnings:
                 typer.echo(f"  warning: {warning}", err=True)
         if report.failed:
@@ -243,6 +245,11 @@ def sync(
     )
     if verbose:
         _print_batch(report)
+    elif report.warnings:
+        for warning in report.warnings:
+            typer.echo(f"  warning: {warning}", err=True)
+    if report.failed:
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -311,10 +318,15 @@ def init(
     )
     if verbose:
         _print_batch(report)
+    elif report.warnings:
+        for warning in report.warnings:
+            typer.echo(f"  warning: {warning}", err=True)
 
     results = update_instructions(root)
     details = ", ".join(f"{name} ({action})" for name, action in results.items())
     typer.echo(f"init: {details}")
+    if report.failed:
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -400,6 +412,27 @@ def summary(
     )
 
 
+def _cache_sources_current(root: Path, entries: dict[str, CacheEntry]) -> bool:
+    documents = {path.relative_to(root).as_posix() for path in iter_documents(root)}
+    if documents != set(entries):
+        return False
+    for rel, entry in entries.items():
+        try:
+            stat = (root / rel).stat()
+        except OSError:
+            return False
+        if stat.st_size != entry.size:
+            return False
+        if abs(stat.st_mtime - entry.mtime) > 1e-6:
+            return False
+        outputs = (
+            [part.output for part in entry.parts] if entry.parts else [entry.output]
+        )
+        if not all((root / output).exists() for output in outputs):
+            return False
+    return True
+
+
 def _summary_folder(
     root: Path,
     *,
@@ -420,7 +453,11 @@ def _summary_folder(
         ocr_engine=ocr_engine,
     )
 
-    if cache.entries and cache.config_matches:
+    if (
+        cache.entries
+        and cache.config_matches
+        and _cache_sources_current(root, cache.entries)
+    ):
         if verbose:
             for rel, entry in sorted(cache.entries.items()):
                 typer.echo(
@@ -430,14 +467,18 @@ def _summary_folder(
                 )
         last = cache.last_run
         typer.echo(
-            f"Files converted: {last.get('converted', len(cache.entries))} "
-            f"(cached: {last.get('cached', 0)})"
+            f"Files in cache: {len(cache.entries)} "
+            f"(last sync cached: {last.get('cached', 0)})"
         )
         _print_totals(
             sum(entry.raw_tokens for entry in cache.entries.values()),
             sum(entry.clean_tokens for entry in cache.entries.values()),
         )
         return
+
+    if cache.entries:
+        reason = "stale" if cache.config_matches else "settings changed"
+        typer.echo(f"note: cache is {reason}; analyzing current files", err=True)
 
     results = []
     for path in iter_documents(root):
@@ -466,7 +507,8 @@ def _summary_folder(
                 f"{_format_delta(result.raw_tokens, result.clean_tokens)} "
                 f"({savings(result.raw_tokens, result.clean_tokens):.0f}%)"
             )
-    typer.echo(f"Files analyzed: {len(results)} (no cache; run `doc2ctx sync .`)")
+    suffix = "" if cache.entries else " (no cache; run `doc2ctx sync .`)"
+    typer.echo(f"Files analyzed: {len(results)}{suffix}")
     _print_totals(
         sum(result.raw_tokens for result in results),
         sum(result.clean_tokens for result in results),

@@ -329,7 +329,11 @@ def to_plain_text(markdown: str) -> str:
     text = re.sub(r"^\s*[-*]\s+", "- ", text, flags=re.MULTILINE)
     text = re.sub(
         r"^\s*\|.*\|\s*$",
-        lambda match: match.group(0).replace("|", ""),
+        lambda match: re.sub(
+            r"\\(.)|(\|)",
+            lambda inner: inner.group(1) if inner.group(1) is not None else "",
+            match.group(0),
+        ),
         text,
         flags=re.MULTILINE,
     )

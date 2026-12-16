@@ -5,7 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from doc2ctx.cache import Cache, CacheEntry, CachePart, cache_config
-from doc2ctx.index import _cell, _link, rebuild_index, top_headings
+from doc2ctx.index import _link, rebuild_index, top_headings
+from doc2ctx.markdown import escape_table_cell
 
 
 def _entry(
@@ -58,10 +59,10 @@ def test_top_headings_empty_when_only_fenced_headings() -> None:
 
 
 def test_cell_escapes_backslash_before_pipe_and_normalizes_newlines() -> None:
-    assert _cell("a|b") == r"a\|b"
-    assert _cell(r"a\|b") == r"a\\\|b"
-    assert _cell("a\r\nb") == "a b"
-    assert _cell("a\rb") == "a b"
+    assert escape_table_cell("a|b") == r"a\|b"
+    assert escape_table_cell(r"a\|b") == r"a\\\|b"
+    assert escape_table_cell("a\r\nb") == "a b"
+    assert escape_table_cell("a\rb") == "a b"
 
 
 def test_link_strips_cache_prefix() -> None:

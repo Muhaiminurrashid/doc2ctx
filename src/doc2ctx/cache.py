@@ -30,6 +30,11 @@ def cache_dir(root: Path) -> Path:
     return root.resolve() / CACHE_DIR
 
 
+def _list_field(data: dict, key: str) -> list:
+    value = data.get(key) or []
+    return value if isinstance(value, list) else []
+
+
 def cache_path(root: Path) -> Path:
     return cache_dir(root) / CACHE_FILE
 
@@ -102,6 +107,12 @@ class CacheEntry:
 
     @classmethod
     def from_dict(cls, data: dict) -> "CacheEntry":
+        parts = []
+        for item in _list_field(data, "parts"):
+            try:
+                parts.append(CachePart.from_dict(item))
+            except (KeyError, TypeError, ValueError):
+                continue
         return cls(
             hash=str(data["hash"]),
             size=int(data.get("size", 0)),
@@ -109,12 +120,12 @@ class CacheEntry:
             output=str(data["output"]),
             pages=int(data.get("pages", 0)),
             label=str(data.get("label", "page")),
-            headings=[str(item) for item in data.get("headings", [])],
+            headings=[str(item) for item in _list_field(data, "headings")],
             raw_tokens=int(data.get("raw_tokens", 0)),
             clean_tokens=int(data.get("clean_tokens", 0)),
-            warnings=[str(item) for item in data.get("warnings", [])],
+            warnings=[str(item) for item in _list_field(data, "warnings")],
             split=bool(data.get("split", False)),
-            parts=[CachePart.from_dict(item) for item in data.get("parts", [])],
+            parts=parts,
         )
 
     def to_dict(self) -> dict:
@@ -172,6 +183,13 @@ def load_cache(root: Path, config: dict) -> Cache:
 
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("cache root must be an object")
+        raw_entries = data.get("entries", {})
+        if raw_entries is None:
+            raw_entries = {}
+        if not isinstance(raw_entries, dict):
+            raise ValueError("cache entries must be an object")
     except (OSError, ValueError) as exc:
         return Cache(
             root=root.resolve(),
@@ -180,19 +198,26 @@ def load_cache(root: Path, config: dict) -> Cache:
         )
 
     entries: dict[str, CacheEntry] = {}
-    for rel, raw in (data.get("entries") or {}).items():
+    for rel, raw in raw_entries.items():
+        if not isinstance(raw, dict):
+            continue
         try:
             entries[str(rel)] = CacheEntry.from_dict(raw)
         except (KeyError, TypeError, ValueError):
             continue
 
-    stored_config = data.get("config") or {}
+    stored_config = data.get("config")
+    if not isinstance(stored_config, dict):
+        stored_config = {}
+    last_run = data.get("last_run")
+    if not isinstance(last_run, dict):
+        last_run = {}
     return Cache(
         root=root.resolve(),
         config=config,
         stored_config=stored_config,
         entries=entries,
-        last_run=data.get("last_run") or {},
+        last_run=last_run,
         config_matches=stored_config == config,
     )
 
