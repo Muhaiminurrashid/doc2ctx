@@ -5,6 +5,23 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-16
+
+### Added
+
+- Bundled RapidOCR (ONNX) OCR backend for scanned PDFs, so `--ocr` works
+  without installing the Tesseract system package. `--ocr-engine` selects
+  `auto`, `tesseract` or `rapidocr`; `auto` prefers Tesseract when available
+  and otherwise falls back to RapidOCR.
+- OCR engine choice is part of the project cache configuration.
+- Real RapidOCR integration test.
+
+### Changed
+
+- OCR no longer requires Tesseract. Tesseract remains supported and is still
+  used automatically when installed. RapidOCR handles one OCR language at a
+  time; extra RapidOCR language models may be downloaded on first use.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
@@ -82,6 +99,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Rename the project, distribution, CLI command and cache directory from
   `doc2md`/`.doc2md` to `doc2ctx`/`.doc2ctx`. Old caches are not read.
 
+[0.5.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Muhaiminurrashid/doc2ctx/releases/tag/v0.2.0

@@ -3,7 +3,7 @@
 ``pymupdf4llm`` is the default because it keeps per-page chunks (so we can add
 page markers) and emits Markdown headings/tables. ``markitdown`` is kept as a
 fallback engine. With ``--ocr``, pages that contain little or no embedded text
-are rasterized with PyMuPDF and passed through Tesseract.
+are rasterized with PyMuPDF and read with Tesseract or RapidOCR.
 """
 
 from __future__ import annotations
@@ -24,6 +24,140 @@ OCR_IMAGE_COVERAGE = 0.5
 OCR_DPI = 200
 OCR_TIMEOUT = 120
 IMAGE_LINK = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+OCR_ENGINES = ("auto", "tesseract", "rapidocr")
+
+RAPIDOCR_V6_LANGS = {
+    "af",
+    "az",
+    "bs",
+    "ca",
+    "ch",
+    "chinese_cht",
+    "cs",
+    "cy",
+    "da",
+    "de",
+    "en",
+    "es",
+    "et",
+    "eu",
+    "fi",
+    "fr",
+    "ga",
+    "gl",
+    "hr",
+    "hu",
+    "id",
+    "is",
+    "it",
+    "japan",
+    "ku",
+    "la",
+    "lb",
+    "lt",
+    "lv",
+    "mi",
+    "ms",
+    "mt",
+    "nl",
+    "no",
+    "oc",
+    "pl",
+    "pt",
+    "qu",
+    "rm",
+    "ro",
+    "rs_latin",
+    "sk",
+    "sl",
+    "sq",
+    "sv",
+    "sw",
+    "tl",
+    "tr",
+    "uz",
+    "vi",
+}
+RAPIDOCR_V5_LANGS = {
+    "arabic",
+    "cyrillic",
+    "devanagari",
+    "el",
+    "korean",
+    "ta",
+    "te",
+    "th",
+}
+RAPIDOCR_LANG_MAP = {
+    "afr": "af",
+    "ara": "arabic",
+    "aze": "az",
+    "bel": "cyrillic",
+    "bos": "bs",
+    "bul": "cyrillic",
+    "cat": "ca",
+    "ces": "cs",
+    "chi_sim": "ch",
+    "chi_tra": "chinese_cht",
+    "cym": "cy",
+    "dan": "da",
+    "deu": "de",
+    "ell": "el",
+    "eng": "en",
+    "est": "et",
+    "eus": "eu",
+    "fin": "fi",
+    "fra": "fr",
+    "gle": "ga",
+    "glg": "gl",
+    "hin": "devanagari",
+    "hrv": "hr",
+    "hun": "hu",
+    "ind": "id",
+    "isl": "is",
+    "ita": "it",
+    "jpn": "japan",
+    "kaz": "cyrillic",
+    "kor": "korean",
+    "kur": "ku",
+    "lat": "la",
+    "lav": "lv",
+    "lit": "lt",
+    "ltz": "lb",
+    "mar": "devanagari",
+    "mkd": "cyrillic",
+    "mlt": "mt",
+    "mon": "cyrillic",
+    "mri": "mi",
+    "msa": "ms",
+    "nep": "devanagari",
+    "nld": "nl",
+    "nor": "no",
+    "oci": "oc",
+    "pol": "pl",
+    "por": "pt",
+    "que": "qu",
+    "roh": "rm",
+    "ron": "ro",
+    "rus": "cyrillic",
+    "san": "devanagari",
+    "slk": "sk",
+    "slv": "sl",
+    "spa": "es",
+    "sqi": "sq",
+    "srp": "cyrillic",
+    "srp_latn": "rs_latin",
+    "swa": "sw",
+    "swe": "sv",
+    "tam": "ta",
+    "tel": "te",
+    "tgl": "tl",
+    "tha": "th",
+    "tur": "tr",
+    "ukr": "cyrillic",
+    "uzb": "uz",
+    "vie": "vi",
+}
 
 
 def _open_doc(path: Path):
@@ -119,6 +253,65 @@ def _find_tesseract() -> str:
     return found
 
 
+def _rapidocr_options(lang: str) -> dict[str, str]:
+    codes = [part.strip().lower() for part in lang.split("+") if part.strip()]
+    if len(codes) != 1:
+        raise ConversionError(
+            "RapidOCR supports one OCR language at a time; "
+            "install Tesseract for multi-language OCR"
+        )
+    requested = codes[0]
+    rapid_lang = RAPIDOCR_LANG_MAP.get(requested, requested)
+    if rapid_lang in RAPIDOCR_V6_LANGS:
+        return {
+            "Global.log_level": "error",
+            "Rec.lang_type": rapid_lang,
+            "Rec.ocr_version": "PP-OCRv6",
+            "Rec.model_type": "small",
+        }
+    if rapid_lang in RAPIDOCR_V5_LANGS:
+        return {
+            "Global.log_level": "error",
+            "Rec.lang_type": rapid_lang,
+            "Rec.ocr_version": "PP-OCRv5",
+            "Rec.model_type": "mobile",
+        }
+    raise ConversionError(
+        f"RapidOCR does not support OCR language '{requested}'; "
+        "install Tesseract or choose another --ocr-lang"
+    )
+
+
+def _create_rapidocr(lang: str):
+    options = _rapidocr_options(lang)
+    try:
+        from rapidocr import ModelType, OCRVersion, RapidOCR
+    except ImportError as exc:
+        raise ConversionError(
+            "RapidOCR is not installed; reinstall doc2ctx with its default dependencies"
+        ) from exc
+    options["Rec.ocr_version"] = OCRVersion(options["Rec.ocr_version"])
+    options["Rec.model_type"] = ModelType(options["Rec.model_type"])
+    try:
+        return RapidOCR(params=options)
+    except Exception as exc:
+        raise ConversionError(f"could not initialise RapidOCR ({exc})") from exc
+
+
+def _run_rapidocr(engine, png: bytes) -> str:
+    try:
+        result = engine(png)
+    except Exception as exc:
+        raise ConversionError(f"RapidOCR failed ({exc})") from exc
+    texts = getattr(result, "txts", None) or ()
+    lines = []
+    for text in texts:
+        value = str(text).strip()
+        if value:
+            lines.append(value)
+    return "\n".join(lines)
+
+
 def _run_tesseract(tesseract: str, png: bytes, lang: str) -> str:
     command = [
         tesseract,
@@ -184,7 +377,7 @@ def _page_needs_ocr(page, text: str) -> bool:
     return _image_coverage(page) >= OCR_IMAGE_COVERAGE
 
 
-def _ocr_page(page, tesseract: str, lang: str, number: int) -> str:
+def _rasterize_page(page, number: int) -> bytes:
     try:
         import pymupdf
     except ImportError as exc:  # pragma: no cover - dependency issue
@@ -192,22 +385,46 @@ def _ocr_page(page, tesseract: str, lang: str, number: int) -> str:
 
     try:
         pixmap = page.get_pixmap(dpi=OCR_DPI, colorspace=pymupdf.csRGB, alpha=False)
-        png = pixmap.tobytes("png")
+        return pixmap.tobytes("png")
     except Exception as exc:
         raise ConversionError(f"cannot rasterize page {number} ({exc})") from exc
 
+
+def _ocr_page(page, tesseract: str, lang: str, number: int) -> str:
+    png = _rasterize_page(page, number)
     try:
         return _run_tesseract(tesseract, png, lang)
     except ConversionError as exc:
         raise ConversionError(f"OCR failed on page {number}: {exc}") from exc
 
 
+def _rapidocr_page(page, engine, number: int) -> str:
+    png = _rasterize_page(page, number)
+    try:
+        return _run_rapidocr(engine, png)
+    except ConversionError as exc:
+        raise ConversionError(f"OCR failed on page {number}: {exc}") from exc
+
+
+def _select_ocr_engine(engine: str) -> str:
+    if engine == "auto":
+        return "tesseract" if shutil.which("tesseract") is not None else "rapidocr"
+    return engine
+
+
 def _apply_ocr(
-    path: Path, pages: list[Page], raw_pages: list[str], lang: str
+    path: Path,
+    pages: list[Page],
+    raw_pages: list[str],
+    lang: str,
+    ocr_engine: str = "auto",
 ) -> tuple[list[Page], str, list[str]]:
     lang = lang.strip()
     if not lang:
         raise ConversionError("OCR language must not be empty")
+    ocr_engine = ocr_engine.strip().lower()
+    if ocr_engine not in OCR_ENGINES:
+        raise ConversionError(f"unknown OCR engine: {ocr_engine}")
 
     doc = _open_doc(path)
     try:
@@ -217,7 +434,9 @@ def _apply_ocr(
         by_number = {page.number: page for page in pages}
         out_pages: list[Page] = []
         raw_parts = list(raw_pages)
+        backend_name: str | None = None
         tesseract: str | None = None
+        rapidocr = None
         empty_pages: list[int] = []
 
         for index in range(doc.page_count):
@@ -241,11 +460,18 @@ def _apply_ocr(
                 out_pages.append(native_page)
                 continue
 
-            if tesseract is None:
-                tesseract = _find_tesseract()
+            if backend_name is None:
+                backend_name = _select_ocr_engine(ocr_engine)
+                if backend_name == "tesseract":
+                    tesseract = _find_tesseract()
+                else:
+                    rapidocr = _create_rapidocr(lang)
             if page is None:
                 page = doc.load_page(index)
-            text = _ocr_page(page, tesseract, lang, number)
+            if backend_name == "tesseract":
+                text = _ocr_page(page, tesseract, lang, number)
+            else:
+                text = _rapidocr_page(page, rapidocr, number)
             if not text.strip() and native:
                 fallback = native_page or Page(number, native)
                 if not fallback.markdown.strip():
@@ -277,6 +503,7 @@ def extract_pdf(
     engine: str = "auto",
     ocr: bool = False,
     ocr_lang: str = "eng",
+    ocr_engine: str = "auto",
 ) -> Extraction:
     if engine == "auto":
         engine = "pymupdf4llm"
@@ -296,13 +523,15 @@ def extract_pdf(
         pages = _extract_pymupdf4llm(path)
 
     if ocr:
-        pages, raw, ocr_warnings = _apply_ocr(path, pages, raw_pages, ocr_lang)
+        pages, raw, ocr_warnings = _apply_ocr(
+            path, pages, raw_pages, ocr_lang, ocr_engine=ocr_engine
+        )
         warnings.extend(ocr_warnings)
         chars = len(raw.strip())
         if total and chars / total < SCANNED_MIN_CHARS:
             warnings.append(
                 f"little or no text found after OCR ({chars} chars over {total} "
-                "pages); check the Tesseract language pack or OCR quality"
+                "pages); check the OCR language and quality"
             )
     else:
         chars = len(raw.strip())

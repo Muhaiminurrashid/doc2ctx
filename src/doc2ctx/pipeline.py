@@ -59,12 +59,19 @@ def _build(
     model: str,
     ocr: bool,
     ocr_lang: str,
+    ocr_engine: str,
     output: Path | None,
     write: bool,
     split: bool,
     force: bool = False,
 ) -> ConversionResult:
-    extraction = extract(source, pdf_engine=pdf_engine, ocr=ocr, ocr_lang=ocr_lang)
+    extraction = extract(
+        source,
+        pdf_engine=pdf_engine,
+        ocr=ocr,
+        ocr_lang=ocr_lang,
+        ocr_engine=ocr_engine,
+    )
     pages, stats = clean_pages(extraction.pages, extraction.label)
     markdown = render_pages(pages, extraction.label)
     sections = split_sections(markdown) if split else []
@@ -130,6 +137,7 @@ def convert_file(
     model: str = DEFAULT_MODEL,
     ocr: bool = False,
     ocr_lang: str = "eng",
+    ocr_engine: str = "auto",
     output: Path | None = None,
     split: bool = False,
     force: bool = False,
@@ -141,6 +149,7 @@ def convert_file(
         model=model,
         ocr=ocr,
         ocr_lang=ocr_lang,
+        ocr_engine=ocr_engine,
         output=output,
         write=True,
         split=split,
@@ -155,6 +164,7 @@ def analyze_file(
     model: str = DEFAULT_MODEL,
     ocr: bool = False,
     ocr_lang: str = "eng",
+    ocr_engine: str = "auto",
 ) -> ConversionResult:
     """Extract and clean without writing anything (used by ``summary``)."""
     return _build(
@@ -164,6 +174,7 @@ def analyze_file(
         model=model,
         ocr=ocr,
         ocr_lang=ocr_lang,
+        ocr_engine=ocr_engine,
         output=None,
         write=False,
         split=False,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,10 +40,15 @@ def cache_config(
     split: bool = False,
     ocr: bool = False,
     ocr_lang: str = "eng",
+    ocr_engine: str = "auto",
 ) -> dict:
     lang = str(ocr_lang).strip()
+    engine = str(ocr_engine).strip().lower() or "auto"
     if not ocr:
         lang = "eng"
+        engine = "auto"
+    elif engine == "auto":
+        engine = "tesseract" if shutil.which("tesseract") else "rapidocr"
     return {
         "doc2ctx": __version__,
         "model": model,
@@ -50,6 +56,7 @@ def cache_config(
         "split": split,
         "ocr": bool(ocr),
         "ocr_lang": lang,
+        "ocr_engine": engine,
     }
 
 
@@ -221,15 +228,26 @@ def load_matching_cache(
     pdf_engine: str,
     ocr: bool = False,
     ocr_lang: str = "eng",
+    ocr_engine: str = "auto",
 ) -> Cache:
     """Load the cache, preserving its stored split mode when possible."""
     cache = load_cache(
-        root, cache_config(model, pdf_engine, ocr=ocr, ocr_lang=ocr_lang)
+        root,
+        cache_config(
+            model, pdf_engine, ocr=ocr, ocr_lang=ocr_lang, ocr_engine=ocr_engine
+        ),
     )
     if cache.stored_config.get("split"):
         return load_cache(
             root,
-            cache_config(model, pdf_engine, split=True, ocr=ocr, ocr_lang=ocr_lang),
+            cache_config(
+                model,
+                pdf_engine,
+                split=True,
+                ocr=ocr,
+                ocr_lang=ocr_lang,
+                ocr_engine=ocr_engine,
+            ),
         )
     return cache
 

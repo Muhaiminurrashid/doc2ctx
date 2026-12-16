@@ -374,3 +374,15 @@ def test_sync_ignores_ocr_language_without_ocr(tmp_path, docx_factory) -> None:
     report = sync_folder(tmp_path, ocr_lang="ben")
 
     assert report.cached == 1
+
+
+def test_sync_reconverts_when_ocr_engine_changes(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    sync_folder(tmp_path, ocr=True, ocr_engine="tesseract")
+
+    report = sync_folder(tmp_path, ocr=True, ocr_engine="rapidocr")
+
+    assert report.converted == 1
+    cached = sync_folder(tmp_path, ocr=True, ocr_engine="rapidocr")
+    assert cached.converted == 0
+    assert cached.cached == 1

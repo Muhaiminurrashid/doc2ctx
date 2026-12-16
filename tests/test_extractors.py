@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -162,6 +163,24 @@ def _install_fake_tesseract(
     return calls
 
 
+def _install_fake_rapidocr(
+    monkeypatch, *, txts: tuple[str, ...] = ("Rapid OCR text",)
+) -> list[tuple[str, object]]:
+    calls: list[tuple[str, object]] = []
+
+    class FakeRapidOCR:
+        def __init__(self, params=None):
+            calls.append(("init", params))
+
+        def __call__(self, png):
+            calls.append(("ocr", png))
+            return SimpleNamespace(txts=txts)
+
+    monkeypatch.setattr("rapidocr.RapidOCR", FakeRapidOCR)
+    monkeypatch.setattr("doc2ctx.extractors.pdf.shutil.which", lambda name: None)
+    return calls
+
+
 def test_pdf_ocr_is_opt_in(tmp_path, scanned_pdf_factory, monkeypatch) -> None:
     path = scanned_pdf_factory(tmp_path / "scan.pdf", pages=("",))
     calls = _install_fake_tesseract(monkeypatch)
@@ -268,7 +287,87 @@ def test_pdf_ocr_requires_tesseract(tmp_path, pdf_factory, monkeypatch) -> None:
     monkeypatch.setattr("doc2ctx.extractors.pdf.shutil.which", lambda name: None)
 
     with pytest.raises(ConversionError, match="Tesseract"):
-        extract_pdf(path, ocr=True)
+        extract_pdf(path, ocr=True, ocr_engine="tesseract")
+
+
+def test_pdf_ocr_auto_falls_back_to_rapidocr(
+    tmp_path, pdf_factory, monkeypatch
+) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    calls = _install_fake_rapidocr(monkeypatch)
+
+    extraction = extract_pdf(path, ocr=True)
+
+    assert extraction.pages[0].markdown == "Rapid OCR text"
+    assert "Rapid OCR text" in extraction.raw_text
+    assert calls[0][0] == "init"
+    assert calls[0][1]["Global.log_level"] == "error"
+    assert calls[0][1]["Rec.lang_type"] == "en"
+    assert calls[1][0] == "ocr"
+    assert calls[1][1].startswith(b"\x89PNG")
+
+
+def test_pdf_ocr_rapidocr_uses_v5_model_for_cyrillic(
+    tmp_path, pdf_factory, monkeypatch
+) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    calls = _install_fake_rapidocr(monkeypatch)
+
+    extraction = extract_pdf(path, ocr=True, ocr_lang="rus")
+
+    assert extraction.pages[0].markdown == "Rapid OCR text"
+    options = calls[0][1]
+    assert options["Rec.lang_type"] == "cyrillic"
+    assert options["Rec.ocr_version"].value == "PP-OCRv5"
+    assert options["Rec.model_type"].value == "mobile"
+
+
+def test_pdf_ocr_can_force_rapidocr_when_tesseract_installed(
+    tmp_path, pdf_factory, monkeypatch
+) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    calls = _install_fake_rapidocr(monkeypatch)
+    monkeypatch.setattr(
+        "doc2ctx.extractors.pdf.shutil.which", lambda name: "/usr/bin/tesseract"
+    )
+
+    def fail_run(*args, **kwargs):
+        raise AssertionError("Tesseract should not run when RapidOCR is forced")
+
+    monkeypatch.setattr("doc2ctx.extractors.pdf.subprocess.run", fail_run)
+
+    extraction = extract_pdf(path, ocr=True, ocr_engine="rapidocr")
+
+    assert extraction.pages[0].markdown == "Rapid OCR text"
+    assert calls[0][0] == "init"
+
+
+def test_pdf_ocr_rejects_unknown_engine(tmp_path, pdf_factory, monkeypatch) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    monkeypatch.setattr("doc2ctx.extractors.pdf.shutil.which", lambda name: None)
+
+    with pytest.raises(ConversionError, match="unknown OCR engine"):
+        extract_pdf(path, ocr=True, ocr_engine="nope")
+
+
+def test_pdf_ocr_rapidocr_rejects_multiple_languages(
+    tmp_path, pdf_factory, monkeypatch
+) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    monkeypatch.setattr("doc2ctx.extractors.pdf.shutil.which", lambda name: None)
+
+    with pytest.raises(ConversionError, match="one OCR language"):
+        extract_pdf(path, ocr=True, ocr_lang="eng+ben")
+
+
+def test_pdf_ocr_rapidocr_rejects_unsupported_language(
+    tmp_path, pdf_factory, monkeypatch
+) -> None:
+    path = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    monkeypatch.setattr("doc2ctx.extractors.pdf.shutil.which", lambda name: None)
+
+    with pytest.raises(ConversionError, match="does not support OCR language 'ben'"):
+        extract_pdf(path, ocr=True, ocr_lang="ben")
 
 
 def test_pdf_ocr_failure_includes_page_and_stderr(
@@ -341,7 +440,17 @@ def test_pdf_ocr_real_tesseract(tmp_path, scanned_pdf_factory) -> None:
         pytest.skip("tesseract is not installed")
     path = scanned_pdf_factory(tmp_path / "scan.pdf", pages=("HELLO OCR WORLD",))
 
-    extraction = extract_pdf(path, ocr=True)
+    extraction = extract_pdf(path, ocr=True, ocr_engine="tesseract")
+
+    assert "OCR" in extraction.raw_text.upper()
+    assert extraction.pages[0].markdown.strip()
+
+
+def test_pdf_ocr_real_rapidocr(tmp_path, scanned_pdf_factory) -> None:
+    pytest.importorskip("rapidocr")
+    path = scanned_pdf_factory(tmp_path / "scan.pdf", pages=("HELLO OCR WORLD",))
+
+    extraction = extract_pdf(path, ocr=True, ocr_engine="rapidocr")
 
     assert "OCR" in extraction.raw_text.upper()
     assert extraction.pages[0].markdown.strip()

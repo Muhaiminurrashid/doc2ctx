@@ -27,7 +27,7 @@ Install the latest release wheel:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.4.0/doc2ctx-0.4.0-py3-none-any.whl
+pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.5.0/doc2ctx-0.5.0-py3-none-any.whl
 ```
 
 Windows activation:
@@ -39,7 +39,7 @@ Windows activation:
 Or install a specific git ref:
 
 ```bash
-pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.4.0"
+pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.5.0"
 ```
 
 For development, clone first:
@@ -88,16 +88,25 @@ Then open the generated Markdown, or point an agent at
 | PowerPoint | `.pptx` |
 | Word | `.docx` |
 | Legacy Office | `.ppt`, `.doc` with LibreOffice (`soffice` or `libreoffice`) installed |
-| OCR (optional) | Scanned PDFs with `--ocr` need Tesseract (`tesseract`) and the requested language pack(s) installed |
+| OCR | Scanned PDFs with `--ocr` use Tesseract when installed, otherwise the bundled RapidOCR (ONNX) backend; no manual install is required |
 | Platform | Tested on Linux in CI; macOS and Windows are expected to work but are not continuously tested |
+
+The default install includes RapidOCR and ONNX Runtime (with bundled models for
+the default OCR language), which makes the install larger but enables OCR out
+of the box.
 
 PDF extraction defaults to `pymupdf4llm`. Use `--pdf-engine markitdown` to try
 the markitdown PDF engine instead.
 
 For scanned or image-only PDFs, pass `--ocr`. Pages that contain little or no
-embedded text are rasterized with PyMuPDF and passed to Tesseract; digital pages
-keep their existing text. OCR requires the `pymupdf4llm` PDF engine. Choose
-Tesseract languages with `--ocr-lang`, for example `--ocr-lang eng+ben`.
+embedded text are rasterized with PyMuPDF and read with Tesseract or RapidOCR;
+digital pages keep their existing text. OCR requires the `pymupdf4llm` PDF
+engine. By default `--ocr-engine auto` prefers Tesseract when it is installed
+and falls back to RapidOCR otherwise. Use `--ocr-engine tesseract` or
+`--ocr-engine rapidocr` to force one backend. Select languages with
+`--ocr-lang`, for example `--ocr-lang eng`; Tesseract also accepts combined
+languages such as `--ocr-lang eng+ben`, while RapidOCR handles one language at
+a time.
 
 ## Commands
 
@@ -112,6 +121,7 @@ doc2ctx convert slides.pdf --text
 doc2ctx convert slides.pdf --verbose
 doc2ctx convert slides.pdf --force
 doc2ctx convert scanned.pdf --ocr --ocr-lang eng
+doc2ctx convert scanned.pdf --ocr --ocr-engine rapidocr
 ```
 
 Output is `<name>.md` or `<name>.txt`. Existing output is not overwritten
@@ -224,8 +234,9 @@ tokenize differently. Use `--model` to choose the tiktoken encoding.
 | Option | Used by | Meaning |
 | --- | --- | --- |
 | `--pdf-engine auto\|pymupdf4llm\|markitdown` | `convert`, `sync`, `init`, `summary` | PDF extraction engine |
-| `--ocr` | `convert`, `sync`, `init`, `summary` | OCR scanned PDF pages with Tesseract (needs `pymupdf4llm`) |
-| `--ocr-lang LANGS` | `convert`, `sync`, `init`, `summary` | Tesseract language(s), default `eng`; join with `+` |
+| `--ocr` | `convert`, `sync`, `init`, `summary` | OCR scanned PDF pages with Tesseract or RapidOCR (needs `pymupdf4llm`) |
+| `--ocr-lang LANGS` | `convert`, `sync`, `init`, `summary` | OCR language(s), default `eng`; Tesseract accepts `eng+ben`, RapidOCR one language |
+| `--ocr-engine auto\|tesseract\|rapidocr` | `convert`, `sync`, `init`, `summary` | OCR backend; `auto` prefers Tesseract if installed, else RapidOCR |
 | `--model NAME` | `convert`, `sync`, `init`, `summary` | Token-counting model |
 | `--split` | `convert`, `sync`, `init` | Split by top-level headings |
 | `--no-split` | `init` | Force unsplit output |
@@ -237,8 +248,11 @@ Run `doc2ctx <command> --help` for the complete reference.
 
 ## Limitations
 
-- OCR is opt-in and requires Tesseract plus the selected language pack(s).
-  Without `--ocr`, scanned or image-only PDFs may produce little or no text.
+- OCR is opt-in. RapidOCR is bundled, while Tesseract is optional and used
+  automatically when installed. Without `--ocr`, scanned or image-only PDFs may
+  produce little or no text.
+- RapidOCR handles one language at a time and may download additional language
+  models on first use; use Tesseract for combined languages such as `eng+ben`.
 - OCR quality depends on scan resolution, layout and language data; complex
   tables and layout are not preserved as precisely as in digital PDFs.
 - Password-protected or malformed documents may fail.
@@ -248,11 +262,12 @@ Run `doc2ctx <command> --help` for the complete reference.
 
 ## Troubleshooting
 
-- **Empty PDF output:** the file is probably scanned. Re-run with `--ocr` after
-  installing Tesseract and the needed language pack(s), or use a searchable PDF.
-- **OCR reports missing Tesseract or an unknown language:** install
-  `tesseract` and the language data (for example `tesseract-ocr-eng` on
-  Debian/Ubuntu), and check `tesseract --list-langs`.
+- **Empty PDF output:** the file is probably scanned. Re-run with `--ocr` (the
+  bundled RapidOCR backend needs no extra install), or use a searchable PDF.
+- **OCR reports an unsupported language:** RapidOCR supports one language at a
+  time and a fixed language set. Try `--ocr-lang eng`, install Tesseract and
+  the needed language data (for example `tesseract-ocr-eng` on Debian/Ubuntu),
+  and choose `--ocr-engine tesseract`; check `tesseract --list-langs`.
 - **Legacy Office file fails:** install LibreOffice so `soffice` or
   `libreoffice` is on `PATH`.
 - **Output already exists:** pass `--force` to `convert`, or use `sync` for

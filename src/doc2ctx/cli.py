@@ -9,6 +9,7 @@ import typer
 from .batch import BatchReport, convert_folder, sync_folder
 from .cache import load_matching_cache
 from .discovery import iter_documents
+from .extractors.pdf import OCR_ENGINES
 from .init import update_instructions
 from .model import ConversionError
 from .pipeline import analyze_file, convert_file
@@ -26,15 +27,26 @@ def main() -> None:
     """Convert documents into clean, token-efficient Markdown context."""
 
 
-def _validate_ocr_options(ocr: bool, pdf_engine: str, ocr_lang: str) -> None:
+def _validate_ocr_options(
+    ocr: bool, pdf_engine: str, ocr_lang: str, ocr_engine: str
+) -> str:
+    ocr_engine = ocr_engine.strip().lower()
     if not ocr:
-        return
+        return ocr_engine
     if pdf_engine == "markitdown":
         typer.echo("error: OCR requires the pymupdf4llm PDF engine", err=True)
         raise typer.Exit(1)
     if not ocr_lang.strip():
         typer.echo("error: OCR language must not be empty", err=True)
         raise typer.Exit(1)
+    if ocr_engine not in OCR_ENGINES:
+        typer.echo(
+            f"error: unknown OCR engine: {ocr_engine} "
+            "(use auto, tesseract or rapidocr)",
+            err=True,
+        )
+        raise typer.Exit(1)
+    return ocr_engine
 
 
 def _format_tokens(value: int) -> str:
@@ -81,10 +93,17 @@ def convert(
         "auto", "--pdf-engine", help="PDF engine: auto, pymupdf4llm or markitdown."
     ),
     ocr: bool = typer.Option(
-        False, "--ocr", help="OCR scanned PDF pages with Tesseract."
+        False, "--ocr", help="OCR scanned PDF pages (Tesseract or RapidOCR)."
     ),
     ocr_lang: str = typer.Option(
-        "eng", "--ocr-lang", help="Tesseract language(s), e.g. eng or eng+ben."
+        "eng",
+        "--ocr-lang",
+        help="OCR language(s), default eng; Tesseract accepts eng+ben, RapidOCR one language.",
+    ),
+    ocr_engine: str = typer.Option(
+        "auto",
+        "--ocr-engine",
+        help="OCR engine: auto (Tesseract if installed, else RapidOCR), tesseract or rapidocr.",
     ),
     model: str = typer.Option(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
@@ -107,7 +126,7 @@ def convert(
     if path.is_file() and combine:
         typer.echo("error: --combine needs a folder", err=True)
         raise typer.Exit(1)
-    _validate_ocr_options(ocr, pdf_engine, ocr_lang)
+    ocr_engine = _validate_ocr_options(ocr, pdf_engine, ocr_lang, ocr_engine)
 
     if path.is_dir():
         report = convert_folder(
@@ -117,6 +136,7 @@ def convert(
             model=model,
             ocr=ocr,
             ocr_lang=ocr_lang,
+            ocr_engine=ocr_engine,
             split=split,
             combine=combine,
             force=force,
@@ -144,6 +164,7 @@ def convert(
             model=model,
             ocr=ocr,
             ocr_lang=ocr_lang,
+            ocr_engine=ocr_engine,
             split=split,
             force=force,
         )
@@ -176,10 +197,17 @@ def sync(
         "auto", "--pdf-engine", help="PDF engine: auto, pymupdf4llm or markitdown."
     ),
     ocr: bool = typer.Option(
-        False, "--ocr", help="OCR scanned PDF pages with Tesseract."
+        False, "--ocr", help="OCR scanned PDF pages (Tesseract or RapidOCR)."
     ),
     ocr_lang: str = typer.Option(
-        "eng", "--ocr-lang", help="Tesseract language(s), e.g. eng or eng+ben."
+        "eng",
+        "--ocr-lang",
+        help="OCR language(s), default eng; Tesseract accepts eng+ben, RapidOCR one language.",
+    ),
+    ocr_engine: str = typer.Option(
+        "auto",
+        "--ocr-engine",
+        help="OCR engine: auto (Tesseract if installed, else RapidOCR), tesseract or rapidocr.",
     ),
     model: str = typer.Option(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
@@ -196,7 +224,7 @@ def sync(
     if not root.is_dir():
         typer.echo(f"error: not a folder: {root}", err=True)
         raise typer.Exit(1)
-    _validate_ocr_options(ocr, pdf_engine, ocr_lang)
+    ocr_engine = _validate_ocr_options(ocr, pdf_engine, ocr_lang, ocr_engine)
 
     report = sync_folder(
         root,
@@ -204,6 +232,7 @@ def sync(
         model=model,
         ocr=ocr,
         ocr_lang=ocr_lang,
+        ocr_engine=ocr_engine,
         split=split,
         combine=combine,
     )
@@ -223,10 +252,17 @@ def init(
         "auto", "--pdf-engine", help="PDF engine: auto, pymupdf4llm or markitdown."
     ),
     ocr: bool = typer.Option(
-        False, "--ocr", help="OCR scanned PDF pages with Tesseract."
+        False, "--ocr", help="OCR scanned PDF pages (Tesseract or RapidOCR)."
     ),
     ocr_lang: str = typer.Option(
-        "eng", "--ocr-lang", help="Tesseract language(s), e.g. eng or eng+ben."
+        "eng",
+        "--ocr-lang",
+        help="OCR language(s), default eng; Tesseract accepts eng+ben, RapidOCR one language.",
+    ),
+    ocr_engine: str = typer.Option(
+        "auto",
+        "--ocr-engine",
+        help="OCR engine: auto (Tesseract if installed, else RapidOCR), tesseract or rapidocr.",
     ),
     model: str = typer.Option(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
@@ -245,7 +281,7 @@ def init(
     if not root.is_dir():
         typer.echo(f"error: not a folder: {root}", err=True)
         raise typer.Exit(1)
-    _validate_ocr_options(ocr, pdf_engine, ocr_lang)
+    ocr_engine = _validate_ocr_options(ocr, pdf_engine, ocr_lang, ocr_engine)
 
     split_mode = split
     if split_mode is None:
@@ -255,6 +291,7 @@ def init(
             pdf_engine,
             ocr=ocr,
             ocr_lang=ocr_lang,
+            ocr_engine=ocr_engine,
         )
         split_mode = bool(existing.config.get("split")) if existing.entries else False
 
@@ -264,6 +301,7 @@ def init(
         model=model,
         ocr=ocr,
         ocr_lang=ocr_lang,
+        ocr_engine=ocr_engine,
         split=split_mode,
         combine=combine,
     )
@@ -286,10 +324,17 @@ def summary(
         "auto", "--pdf-engine", help="PDF engine: auto, pymupdf4llm or markitdown."
     ),
     ocr: bool = typer.Option(
-        False, "--ocr", help="OCR scanned PDF pages with Tesseract."
+        False, "--ocr", help="OCR scanned PDF pages (Tesseract or RapidOCR)."
     ),
     ocr_lang: str = typer.Option(
-        "eng", "--ocr-lang", help="Tesseract language(s), e.g. eng or eng+ben."
+        "eng",
+        "--ocr-lang",
+        help="OCR language(s), default eng; Tesseract accepts eng+ben, RapidOCR one language.",
+    ),
+    ocr_engine: str = typer.Option(
+        "auto",
+        "--ocr-engine",
+        help="OCR engine: auto (Tesseract if installed, else RapidOCR), tesseract or rapidocr.",
     ),
     model: str = typer.Option(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
@@ -297,7 +342,7 @@ def summary(
     verbose: bool = typer.Option(False, "--verbose", help="Show per-file details."),
 ) -> None:
     """Report raw versus clean token counts."""
-    _validate_ocr_options(ocr, pdf_engine, ocr_lang)
+    ocr_engine = _validate_ocr_options(ocr, pdf_engine, ocr_lang, ocr_engine)
     if len(paths) == 1 and paths[0].is_dir():
         _summary_folder(
             paths[0],
@@ -305,6 +350,7 @@ def summary(
             model=model,
             ocr=ocr,
             ocr_lang=ocr_lang,
+            ocr_engine=ocr_engine,
             verbose=verbose,
         )
         return
@@ -322,6 +368,7 @@ def summary(
                     model=model,
                     ocr=ocr,
                     ocr_lang=ocr_lang,
+                    ocr_engine=ocr_engine,
                 )
             )
         except ConversionError as exc:
@@ -360,10 +407,18 @@ def _summary_folder(
     model: str,
     ocr: bool,
     ocr_lang: str,
+    ocr_engine: str,
     verbose: bool,
 ) -> None:
     root = root.resolve()
-    cache = load_matching_cache(root, model, pdf_engine, ocr=ocr, ocr_lang=ocr_lang)
+    cache = load_matching_cache(
+        root,
+        model,
+        pdf_engine,
+        ocr=ocr,
+        ocr_lang=ocr_lang,
+        ocr_engine=ocr_engine,
+    )
 
     if cache.entries and cache.config_matches:
         if verbose:
@@ -394,6 +449,7 @@ def _summary_folder(
                     model=model,
                     ocr=ocr,
                     ocr_lang=ocr_lang,
+                    ocr_engine=ocr_engine,
                 )
             )
         except ConversionError as exc:

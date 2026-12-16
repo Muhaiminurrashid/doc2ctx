@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from types import SimpleNamespace
 
 from doc2ctx.cache import cache_config, load_cache
 from doc2ctx.cli import app
@@ -278,6 +279,40 @@ def test_convert_ocr(tmp_path, pdf_factory, runner, monkeypatch) -> None:
     assert "OCR CLI text" in (tmp_path / "scan.md").read_text(encoding="utf-8")
 
 
+def _install_fake_rapidocr_cli(monkeypatch) -> None:
+    class FakeRapidOCR:
+        def __call__(self, png):
+            return SimpleNamespace(txts=("Rapid CLI text",))
+
+    monkeypatch.setattr(
+        "doc2ctx.extractors.pdf._create_rapidocr", lambda lang: FakeRapidOCR()
+    )
+    monkeypatch.setattr("doc2ctx.extractors.pdf.shutil.which", lambda name: None)
+
+
+def test_convert_ocr_with_rapidocr(tmp_path, pdf_factory, runner, monkeypatch) -> None:
+    source = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    _install_fake_rapidocr_cli(monkeypatch)
+
+    result = runner.invoke(
+        app, ["convert", str(source), "--ocr", "--ocr-engine", " RAPIDOCR "]
+    )
+
+    assert result.exit_code == 0
+    assert "Rapid CLI text" in (tmp_path / "scan.md").read_text(encoding="utf-8")
+
+
+def test_convert_ocr_rejects_unknown_engine(tmp_path, pdf_factory, runner) -> None:
+    source = pdf_factory(tmp_path / "scan.pdf", pages=("",))
+
+    result = runner.invoke(
+        app, ["convert", str(source), "--ocr", "--ocr-engine", "nope"]
+    )
+
+    assert result.exit_code == 1
+    assert "unknown OCR engine" in result.output
+
+
 def test_sync_ocr_updates_cache_config(
     tmp_path, pdf_factory, runner, monkeypatch
 ) -> None:
@@ -294,6 +329,25 @@ def test_sync_ocr_updates_cache_config(
     assert "OCR CLI text" in (tmp_path / ".doc2ctx" / "scan.md").read_text(
         encoding="utf-8"
     )
+
+
+def test_sync_ocr_engine_updates_cache_config(
+    tmp_path, pdf_factory, runner, monkeypatch
+) -> None:
+    pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    _install_fake_tesseract(monkeypatch)
+
+    result = runner.invoke(
+        app, ["sync", str(tmp_path), "--ocr", "--ocr-engine", "tesseract"]
+    )
+
+    assert result.exit_code == 0
+    cache = load_cache(
+        tmp_path,
+        cache_config("gpt-4o", "auto", ocr=True, ocr_engine="tesseract"),
+    )
+    assert cache.config_matches
+    assert cache.config["ocr_engine"] == "tesseract"
 
 
 def test_summary_ocr(tmp_path, pdf_factory, runner, monkeypatch) -> None:
