@@ -501,3 +501,48 @@ def test_pdf_ocr_real_rapidocr(tmp_path, scanned_pdf_factory) -> None:
 
     assert "OCR" in extraction.raw_text.upper()
     assert extraction.pages[0].markdown.strip()
+
+
+def test_pdf_ocr_reports_page_progress(
+    tmp_path, scanned_pdf_factory, monkeypatch
+) -> None:
+    path = scanned_pdf_factory(tmp_path / "scan.pdf", pages=("", ""))
+    _install_fake_tesseract(monkeypatch)
+    stages: list[tuple[int, str]] = []
+
+    extract_pdf(
+        path,
+        ocr=True,
+        on_stage=lambda percent, label: stages.append((percent, label)),
+    )
+
+    assert stages == [(35, "OCR page 1/2"), (50, "OCR page 2/2")]
+
+
+def test_pdf_ocr_progress_for_mixed_document(
+    tmp_path, pdf_factory, scanned_pdf_factory, monkeypatch
+) -> None:
+    import pymupdf
+
+    scan = scanned_pdf_factory(tmp_path / "scan.pdf", pages=("",))
+    digital = pdf_factory(
+        tmp_path / "digital.pdf",
+        pages=("A digital page with enough embedded text to skip OCR entirely.",),
+    )
+    mixed = tmp_path / "mixed.pdf"
+    output = pymupdf.open()
+    for source in (scan, digital):
+        with pymupdf.open(source) as document:
+            output.insert_pdf(document)
+    output.save(str(mixed))
+    output.close()
+    _install_fake_tesseract(monkeypatch)
+    stages: list[tuple[int, str]] = []
+
+    extract_pdf(
+        mixed,
+        ocr=True,
+        on_stage=lambda percent, label: stages.append((percent, label)),
+    )
+
+    assert stages == [(50, "OCR page 1/1")]

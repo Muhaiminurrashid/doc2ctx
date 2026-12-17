@@ -132,3 +132,61 @@ def test_analyze_file_does_not_write(tmp_path, docx_factory) -> None:
     assert result.markdown
     assert not result.output.exists()
     assert result.parts == []
+
+
+def test_convert_file_reports_stages(tmp_path, docx_factory) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+    stages: list[tuple[int, str]] = []
+
+    convert_file(
+        source,
+        on_stage=lambda percent, label: stages.append((percent, label)),
+    )
+
+    assert stages[0] == (5, "extracting")
+    assert (55, "cleaning") in stages
+    assert (80, "writing") in stages
+    assert (90, "counting") in stages
+    assert stages[-1] == (100, "done")
+
+
+def test_analyze_file_reports_stages(tmp_path, docx_factory) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+    stages: list[tuple[int, str]] = []
+
+    analyze_file(
+        source,
+        on_stage=lambda percent, label: stages.append((percent, label)),
+    )
+
+    assert (80, "analyzing") in stages
+    assert stages[-1] == (100, "done")
+
+
+def test_convert_file_ignores_stage_callback_errors(tmp_path, docx_factory) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+
+    def broken(percent: int, label: str) -> None:
+        raise RuntimeError("ui broke")
+
+    result = convert_file(source, on_stage=broken)
+
+    assert result.output.exists()
+    assert "Sample Document" in result.output.read_text(encoding="utf-8")
+
+
+def test_convert_file_failure_does_not_report_writing_stage(
+    tmp_path, docx_factory
+) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+    (tmp_path / "sample.md").write_text("keep", encoding="utf-8")
+    stages: list[tuple[int, str]] = []
+
+    with pytest.raises(ConversionError, match="output exists"):
+        convert_file(
+            source,
+            on_stage=lambda percent, label: stages.append((percent, label)),
+        )
+
+    assert stages[0] == (5, "extracting")
+    assert (80, "writing") not in stages

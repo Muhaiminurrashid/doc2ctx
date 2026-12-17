@@ -5,6 +5,24 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-17
+
+### Added
+
+- Live terminal progress bars with percentage and file or phase labels for
+  folder `convert`, `sync`, `init`, `summary`, and single-file `convert`.
+- PDF OCR reports per-page progress, and single-file conversion reports
+  extracting, cleaning, writing, counting and done stages.
+- `--no-progress` on `convert`, `sync`, `init` and `summary`, plus
+  `DOC2CTX_NO_PROGRESS` to disable progress in scripts.
+- Progress rendering adapts to terminal width, sanitizes labels, handles wide
+  Unicode characters and is disabled automatically when stderr is not a TTY.
+
+### Fixed
+
+- Stage callbacks and progress-rendering failures no longer abort a conversion.
+- Combined folder progress includes cache-save, combine and index phases.
+
 ## [0.6.0] - 2026-12-16
 
 ### Added
@@ -123,6 +141,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Rename the project, distribution, CLI command and cache directory from
   `doc2md`/`.doc2md` to `doc2ctx`/`.doc2ctx`. Old caches are not read.
 
+[0.7.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.3.0...v0.4.0

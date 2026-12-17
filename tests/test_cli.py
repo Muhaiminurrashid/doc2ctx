@@ -461,3 +461,186 @@ def test_init_preserves_split_when_ocr_changes(tmp_path, docx_factory, runner) -
     cache = load_cache(tmp_path, cache_config("gpt-4o", "auto", split=True, ocr=True))
     assert cache.config["split"] is True
     assert cache.config["ocr"] is True
+
+
+def test_convert_folder_shows_progress(
+    tmp_path, docx_factory, runner, monkeypatch
+) -> None:
+    docx_factory(tmp_path / "a.docx")
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["convert", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "\r" in result.stderr
+    assert "100%" in result.stderr
+    assert "converted a.docx" in result.stderr
+
+
+def test_convert_folder_no_progress_flag(
+    tmp_path, docx_factory, runner, monkeypatch
+) -> None:
+    docx_factory(tmp_path / "a.docx")
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["convert", str(tmp_path), "--no-progress"])
+
+    assert result.exit_code == 0
+    assert "\r" not in result.stderr
+    assert "%" not in result.stderr
+
+
+def test_sync_shows_progress(tmp_path, docx_factory, runner, monkeypatch) -> None:
+    docx_factory(tmp_path / "a.docx")
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["sync", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "new a.docx" in result.stderr
+    assert "100%" in result.stderr
+
+
+def test_init_shows_progress(tmp_path, docx_factory, runner, monkeypatch) -> None:
+    docx_factory(tmp_path / "a.docx")
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["init", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "new a.docx" in result.stderr
+    assert "100%" in result.stderr
+
+
+def test_summary_folder_shows_progress(
+    tmp_path, docx_factory, runner, monkeypatch
+) -> None:
+    folder = tmp_path / "fresh"
+    docx_factory(folder / "a.docx")
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["summary", str(folder)])
+
+    assert result.exit_code == 0
+    assert "analyzed a.docx" in result.stderr
+    assert "100%" in result.stderr
+
+
+def test_summary_multiple_files_shows_progress(
+    tmp_path, docx_factory, runner, monkeypatch
+) -> None:
+    first = docx_factory(tmp_path / "one.docx")
+    second = docx_factory(tmp_path / "two.docx")
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["summary", str(first), str(second)])
+
+    assert result.exit_code == 0
+    assert "analyzed one.docx" in result.stderr
+    assert "analyzed two.docx" in result.stderr
+    assert "100%" in result.stderr
+
+
+def test_convert_single_file_shows_progress(
+    tmp_path, docx_factory, runner, monkeypatch
+) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["convert", str(source)])
+
+    assert result.exit_code == 0
+    assert "extracting" in result.stderr
+    assert "cleaning" in result.stderr
+    assert "writing" in result.stderr
+    assert "100%" in result.stderr
+
+
+def test_convert_single_file_progress_aborts_on_failure(
+    tmp_path, runner, monkeypatch
+) -> None:
+    source = tmp_path / "broken.docx"
+    source.write_bytes(b"broken")
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["convert", str(source)])
+
+    assert result.exit_code == 1
+    assert "failed" in result.stderr
+    assert "100%" not in result.stderr
+
+
+def test_no_progress_flag_on_folder_commands(
+    tmp_path, docx_factory, runner, monkeypatch
+) -> None:
+    folder = tmp_path / "project"
+    docx_factory(folder / "one.docx")
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    for args in (
+        ["convert", str(folder), "--no-progress"],
+        ["sync", str(folder), "--no-progress"],
+        ["init", str(folder), "--no-progress"],
+        ["summary", str(folder), "--no-progress"],
+    ):
+        result = runner.invoke(app, args)
+        assert result.exit_code == 0
+        assert "\r" not in result.stderr
+        assert "%" not in result.stderr
+
+
+def test_progress_bar_closes_before_warnings(tmp_path, runner, monkeypatch) -> None:
+    (tmp_path / "broken.docx").write_bytes(b"broken")
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["sync", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "\n  warning:" in result.stderr
+
+
+def test_summary_with_current_cache_shows_no_bar(
+    tmp_path, docx_factory, runner, monkeypatch
+) -> None:
+    docx_factory(tmp_path / "one.docx")
+    assert runner.invoke(app, ["sync", str(tmp_path)]).exit_code == 0
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["summary", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "\r" not in result.stderr
+    assert "Files in cache: 1" in result.output
+
+
+def test_convert_empty_folder_shows_no_bar(tmp_path, runner, monkeypatch) -> None:
+    monkeypatch.setattr(
+        "doc2ctx.cli.progress_enabled", lambda *, disabled=False: not disabled
+    )
+
+    result = runner.invoke(app, ["convert", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "\r" not in result.stderr

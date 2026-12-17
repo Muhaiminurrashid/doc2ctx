@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 from ..model import ConversionError, Extraction, Page
@@ -418,6 +419,7 @@ def _apply_ocr(
     raw_pages: list[str],
     lang: str,
     ocr_engine: str = "auto",
+    on_stage: Callable[[int, str], None] | None = None,
 ) -> tuple[list[Page], str, list[str]]:
     lang = lang.strip()
     if not lang:
@@ -439,6 +441,18 @@ def _apply_ocr(
         rapidocr = None
         empty_pages: list[int] = []
 
+        ocr_indexes: set[int] = set()
+        for index in range(doc.page_count):
+            native_raw = raw_parts[index] if index < len(raw_parts) else ""
+            native = native_raw.strip()
+            if len(native) >= OCR_SPARSE_TEXT_CHARS:
+                continue
+            page = doc.load_page(index)
+            if _page_needs_ocr(page, native):
+                ocr_indexes.add(index)
+        ocr_total = len(ocr_indexes)
+        ocr_completed = 0
+
         for index in range(doc.page_count):
             number = index + 1
             native_raw = raw_parts[index] if index < len(raw_parts) else ""
@@ -447,14 +461,7 @@ def _apply_ocr(
             if native_page is None and index < len(pages):
                 native_page = pages[index]
 
-            page = None
-            if len(native) < OCR_SPARSE_TEXT_CHARS:
-                page = doc.load_page(index)
-                needs_ocr = _page_needs_ocr(page, native)
-            else:
-                needs_ocr = False
-
-            if not needs_ocr:
+            if index not in ocr_indexes:
                 if native_page is None:
                     native_page = Page(number, native)
                 out_pages.append(native_page)
@@ -466,12 +473,18 @@ def _apply_ocr(
                     tesseract = _find_tesseract()
                 else:
                     rapidocr = _create_rapidocr(lang)
-            if page is None:
-                page = doc.load_page(index)
+            page = doc.load_page(index)
             if backend_name == "tesseract":
                 text = _ocr_page(page, tesseract, lang, number)
             else:
                 text = _rapidocr_page(page, rapidocr, number)
+            ocr_completed += 1
+            if on_stage is not None and ocr_total:
+                with contextlib.suppress(Exception):
+                    on_stage(
+                        20 + int(30 * ocr_completed / ocr_total),
+                        f"OCR page {ocr_completed}/{ocr_total}",
+                    )
             if not text.strip() and native:
                 fallback = native_page or Page(number, native)
                 if not fallback.markdown.strip():
@@ -504,6 +517,7 @@ def extract_pdf(
     ocr: bool = False,
     ocr_lang: str = "eng",
     ocr_engine: str = "auto",
+    on_stage: Callable[[int, str], None] | None = None,
 ) -> Extraction:
     if engine == "auto":
         engine = "pymupdf4llm"
@@ -524,7 +538,12 @@ def extract_pdf(
 
     if ocr:
         pages, raw, ocr_warnings = _apply_ocr(
-            path, pages, raw_pages, ocr_lang, ocr_engine=ocr_engine
+            path,
+            pages,
+            raw_pages,
+            ocr_lang,
+            ocr_engine=ocr_engine,
+            on_stage=on_stage,
         )
         warnings.extend(ocr_warnings)
         chars = len(raw.strip())

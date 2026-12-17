@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 from ..model import ConversionError, Extraction
@@ -17,6 +18,7 @@ def extract(
     ocr: bool = False,
     ocr_lang: str = "eng",
     ocr_engine: str = "auto",
+    on_stage: Callable[[int, str], None] | None = None,
 ) -> Extraction:
     """Extract a document into per-page Markdown.
 
@@ -34,6 +36,7 @@ def extract(
             ocr=ocr,
             ocr_lang=ocr_lang,
             ocr_engine=ocr_engine,
+            on_stage=on_stage,
         )
 
     if suffix == ".pptx":
