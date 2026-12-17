@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,6 +52,32 @@ def _check_overwrites(paths: list[Path], *, force: bool) -> None:
         raise ConversionError(f"output exists: {joined}; use --force to overwrite")
 
 
+def _safe_stage(
+    on_stage: Callable[[int, str], None] | None,
+) -> Callable[[int, str], None] | None:
+    if on_stage is None:
+        return None
+    failed = False
+
+    def report(percent: int, label: str) -> None:
+        nonlocal failed
+        if failed:
+            return
+        try:
+            on_stage(percent, label)
+        except Exception:
+            failed = True
+
+    return report
+
+
+def _stage(
+    on_stage: Callable[[int, str], None] | None, percent: int, label: str
+) -> None:
+    if on_stage is not None:
+        on_stage(percent, label)
+
+
 def _build(
     source: Path,
     *,
@@ -64,14 +91,19 @@ def _build(
     write: bool,
     split: bool,
     force: bool = False,
+    on_stage: Callable[[int, str], None] | None = None,
 ) -> ConversionResult:
+    report_stage = _safe_stage(on_stage)
+    _stage(report_stage, 5, "extracting")
     extraction = extract(
         source,
         pdf_engine=pdf_engine,
         ocr=ocr,
         ocr_lang=ocr_lang,
         ocr_engine=ocr_engine,
+        on_stage=report_stage,
     )
+    _stage(report_stage, 55, "cleaning")
     pages, stats = clean_pages(extraction.pages, extraction.label)
     markdown = render_pages(pages, extraction.label)
     sections = split_sections(markdown) if split else []
@@ -88,6 +120,7 @@ def _build(
 
     if write:
         if not markdown.strip():
+            _stage(report_stage, 80, "finalizing")
             warnings.append("no text extracted; nothing written")
         else:
             part_targets: list[tuple[Section, Path]] = []
@@ -98,6 +131,7 @@ def _build(
                 part_targets.append((section, destination.parent / filename))
             targets = [destination, *(path for _, path in part_targets)]
             _check_overwrites(targets, force=force)
+            _stage(report_stage, 80, "writing")
 
             destination.parent.mkdir(parents=True, exist_ok=True)
             if part_targets:
@@ -115,14 +149,20 @@ def _build(
                     )
             else:
                 destination.write_text(markdown, encoding="utf-8")
+    else:
+        _stage(report_stage, 80, "analyzing")
 
+    _stage(report_stage, 90, "counting")
+    raw_tokens = count_tokens(extraction.raw_text, model)
+    clean_tokens = count_tokens(markdown, model)
+    _stage(report_stage, 100, "done")
     return ConversionResult(
         source=source,
         output=destination,
         extraction=extraction,
         markdown=markdown,
-        raw_tokens=count_tokens(extraction.raw_text, model),
-        clean_tokens=count_tokens(markdown, model),
+        raw_tokens=raw_tokens,
+        clean_tokens=clean_tokens,
         stats=stats,
         warnings=warnings,
         parts=parts,
@@ -141,6 +181,7 @@ def convert_file(
     output: Path | None = None,
     split: bool = False,
     force: bool = False,
+    on_stage: Callable[[int, str], None] | None = None,
 ) -> ConversionResult:
     return _build(
         source,
@@ -154,6 +195,7 @@ def convert_file(
         write=True,
         split=split,
         force=force,
+        on_stage=on_stage,
     )
 
 
@@ -165,6 +207,7 @@ def analyze_file(
     ocr: bool = False,
     ocr_lang: str = "eng",
     ocr_engine: str = "auto",
+    on_stage: Callable[[int, str], None] | None = None,
 ) -> ConversionResult:
     """Extract and clean without writing anything (used by ``summary``)."""
     return _build(
@@ -178,4 +221,5 @@ def analyze_file(
         output=None,
         write=False,
         split=False,
+        on_stage=on_stage,
     )

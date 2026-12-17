@@ -23,6 +23,7 @@ from .discovery import iter_documents
 from .index import rebuild_index, top_headings
 from .model import ConversionError
 from .pipeline import ConversionResult, convert_file
+from .progress import ProgressCallback
 from .split import (
     COMBINED_MARKDOWN_MARKER,
     COMBINED_PLAIN_MARKER,
@@ -115,6 +116,16 @@ class BatchReport:
         return self.counts["cached"]
 
 
+def _report(
+    progress: ProgressCallback | None,
+    completed: int,
+    total: int,
+    label: str,
+) -> None:
+    if progress is not None:
+        progress(completed, total, label)
+
+
 def _path_key(path: Path | str) -> str:
     return Path(path).as_posix().casefold()
 
@@ -204,6 +215,7 @@ def convert_folder(
     split: bool = False,
     combine: bool = False,
     force: bool = False,
+    progress: ProgressCallback | None = None,
 ) -> BatchReport:
     """Convert every supported file, writing output beside each source."""
     root = root.resolve()
@@ -218,8 +230,11 @@ def convert_folder(
         reserved={combined_destination} if combined_destination else None,
     )
     combined_chunks: list[tuple[str, str]] = []
+    total = len(files) + (1 if combine else 0)
+    _report(progress, 0, total, "starting")
 
-    for source in files:
+    for index, source in enumerate(files, start=1):
+        rel = source.relative_to(root).as_posix()
         try:
             result = convert_file(
                 source,
@@ -238,6 +253,7 @@ def convert_folder(
             message = f"{source.relative_to(root)}: {exc}"
             report.warnings.append(message)
             report.items.append(BatchItem(source, "failed", message=str(exc)))
+            _report(progress, index, total, f"failed {rel}")
             continue
 
         if not result.markdown.strip():
@@ -246,15 +262,18 @@ def convert_folder(
             report.items.append(
                 BatchItem(source, "empty", result.output, message="no text extracted")
             )
+            _report(progress, index, total, f"empty {rel}")
             continue
 
         report.counts["converted"] += 1
         report.items.append(
             BatchItem(source, "converted", result.output, result=result)
         )
-        combined_chunks.append((source.relative_to(root).as_posix(), result.markdown))
+        combined_chunks.append((rel, result.markdown))
+        _report(progress, index, total, f"converted {rel}")
 
     if combine and combined_destination is not None:
+        _report(progress, len(files), total, "combining")
         if report.failed and not force:
             report.warnings.append(
                 f"{combined_destination.name}: combine skipped after conversion "
@@ -281,6 +300,7 @@ def convert_folder(
                     "use --force to remove"
                 )
 
+    _report(progress, total, total, "done")
     return report
 
 
@@ -294,6 +314,7 @@ def sync_folder(
     ocr_engine: str = "auto",
     split: bool = False,
     combine: bool = False,
+    progress: ProgressCallback | None = None,
 ) -> BatchReport:
     """Convert new/changed files into ``.doc2ctx`` and refresh the index."""
     root = root.resolve()
@@ -318,6 +339,8 @@ def sync_folder(
     )
     entries: dict[str, CacheEntry] = {}
     current = {source.relative_to(root).as_posix() for source in files}
+    total = len(files) + 2 + (1 if combine else 0)
+    _report(progress, 0, total, "starting")
 
     for rel, entry in cache.entries.items():
         if rel in current:
@@ -325,8 +348,10 @@ def sync_folder(
         _delete_entry_outputs(root, entry)
         report.counts["removed"] += 1
         report.items.append(BatchItem(root / rel, "removed", root / entry.output))
+    if report.counts["removed"]:
+        _report(progress, 0, total, "removed stale outputs")
 
-    for source in files:
+    for index, source in enumerate(files, start=1):
         rel = source.relative_to(root).as_posix()
         output_rel = outputs[source]
         output_path = root / output_rel
@@ -341,6 +366,7 @@ def sync_folder(
             entries[rel] = hit
             report.counts["cached"] += 1
             report.items.append(BatchItem(source, "cached", output_path))
+            _report(progress, index, total, f"cached {rel}")
             continue
 
         try:
@@ -366,6 +392,7 @@ def sync_folder(
                     entries[rel] = previous
                 else:
                     _delete_entry_outputs(root, previous)
+            _report(progress, index, total, f"failed {rel}")
             continue
 
         if not result.markdown.strip():
@@ -375,6 +402,7 @@ def sync_folder(
                 BatchItem(source, "failed", output_path, message="no text extracted")
             )
             _delete_entry_outputs(root, previous)
+            _report(progress, index, total, f"failed {rel}")
             continue
 
         if result.parts:
@@ -391,6 +419,7 @@ def sync_folder(
                         source, "failed", output_path, message="no output written"
                     )
                 )
+                _report(progress, index, total, f"failed {rel}")
                 continue
             new_outputs = {output_rel}
             entry_output = output_rel
@@ -431,7 +460,9 @@ def sync_folder(
         status = "changed" if previous is not None else "new"
         report.counts[status] += 1
         report.items.append(BatchItem(source, status, output_path, result=result))
+        _report(progress, index, total, f"{status} {rel}")
 
+    _report(progress, len(files), total, "saving cache")
     cache.entries = entries
     cache.config = config
     cache.config_matches = True
@@ -446,6 +477,7 @@ def sync_folder(
     }
     save_cache(cache)
     if combine:
+        _report(progress, len(files) + 1, total, "combining")
         course = root / CACHE_DIR / "course.md"
         if report.failed:
             report.warnings.append(
@@ -457,6 +489,11 @@ def sync_folder(
             report.combined = _write_combined(root, entries)
             if report.combined is None:
                 course.unlink(missing_ok=True)
+        _report(progress, len(files) + 2, total, "combined")
+    else:
+        _report(progress, len(files) + 1, total, "cache saved")
+    _report(progress, total - 1, total, "writing index")
     rebuild_index(root, cache)
+    _report(progress, total, total, "done")
     report.cache = cache
     return report

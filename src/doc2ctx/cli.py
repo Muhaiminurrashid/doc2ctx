@@ -13,6 +13,7 @@ from .extractors.pdf import OCR_ENGINES
 from .init import update_instructions
 from .model import ConversionError
 from .pipeline import analyze_file, convert_file
+from .progress import LiveProgress, ProgressBar, progress_enabled
 from .tokens import DEFAULT_MODEL, savings
 
 app = typer.Typer(
@@ -47,6 +48,13 @@ def _validate_ocr_options(
         )
         raise typer.Exit(1)
     return ocr_engine
+
+
+def _live_progress(no_progress: bool, label: str) -> LiveProgress:
+    return LiveProgress(
+        enabled=progress_enabled(disabled=no_progress),
+        label=label,
+    )
 
 
 def _format_tokens(value: int) -> str:
@@ -120,6 +128,9 @@ def convert(
         False, "--force", help="Overwrite existing output files."
     ),
     verbose: bool = typer.Option(False, "--verbose", help="Show warnings and details."),
+    no_progress: bool = typer.Option(
+        False, "--no-progress", help="Disable the live progress bar."
+    ),
 ) -> None:
     """Convert a document, or every document in a folder."""
     if not path.exists():
@@ -131,18 +142,23 @@ def convert(
     ocr_engine = _validate_ocr_options(ocr, pdf_engine, ocr_lang, ocr_engine)
 
     if path.is_dir():
-        report = convert_folder(
-            path,
-            as_text=text,
-            pdf_engine=pdf_engine,
-            model=model,
-            ocr=ocr,
-            ocr_lang=ocr_lang,
-            ocr_engine=ocr_engine,
-            split=split,
-            combine=combine,
-            force=force,
-        )
+        progress = _live_progress(no_progress, "convert")
+        try:
+            report = convert_folder(
+                path,
+                as_text=text,
+                pdf_engine=pdf_engine,
+                model=model,
+                ocr=ocr,
+                ocr_lang=ocr_lang,
+                ocr_engine=ocr_engine,
+                split=split,
+                combine=combine,
+                force=force,
+                progress=progress,
+            )
+        finally:
+            progress.close()
         empty = report.counts["empty"]
         extra = f", combined {report.combined.name}" if report.combined else ""
         typer.echo(
@@ -158,21 +174,36 @@ def convert(
             raise typer.Exit(1)
         return
 
+    bar = ProgressBar(
+        100,
+        label=path.name,
+        enabled=progress_enabled(disabled=no_progress),
+    )
+    bar.start()
     try:
-        result = convert_file(
-            path,
-            as_text=text,
-            pdf_engine=pdf_engine,
-            model=model,
-            ocr=ocr,
-            ocr_lang=ocr_lang,
-            ocr_engine=ocr_engine,
-            split=split,
-            force=force,
-        )
-    except ConversionError as exc:
-        typer.echo(f"warning: skipped {path.name}: {exc}", err=True)
-        raise typer.Exit(1) from exc
+        try:
+            result = convert_file(
+                path,
+                as_text=text,
+                pdf_engine=pdf_engine,
+                model=model,
+                ocr=ocr,
+                ocr_lang=ocr_lang,
+                ocr_engine=ocr_engine,
+                split=split,
+                force=force,
+                on_stage=bar.update,
+            )
+        except ConversionError as exc:
+            bar.abort("failed")
+            typer.echo(f"warning: skipped {path.name}: {exc}", err=True)
+            raise typer.Exit(1) from exc
+        except BaseException:
+            bar.abort("failed")
+            raise
+        bar.finish("done")
+    finally:
+        bar.close()
 
     saved = savings(result.raw_tokens, result.clean_tokens)
     target = f"{len(result.parts)} parts" if result.parts else result.output.name
@@ -221,6 +252,9 @@ def sync(
         False, "--combine", help="Merge all converted files into .doc2ctx/course.md."
     ),
     verbose: bool = typer.Option(False, "--verbose", help="Show per-file details."),
+    no_progress: bool = typer.Option(
+        False, "--no-progress", help="Disable the live progress bar."
+    ),
 ) -> None:
     """Convert new/changed files into .doc2ctx and refresh INDEX.md."""
     if not root.is_dir():
@@ -228,16 +262,21 @@ def sync(
         raise typer.Exit(1)
     ocr_engine = _validate_ocr_options(ocr, pdf_engine, ocr_lang, ocr_engine)
 
-    report = sync_folder(
-        root,
-        pdf_engine=pdf_engine,
-        model=model,
-        ocr=ocr,
-        ocr_lang=ocr_lang,
-        ocr_engine=ocr_engine,
-        split=split,
-        combine=combine,
-    )
+    progress = _live_progress(no_progress, "sync")
+    try:
+        report = sync_folder(
+            root,
+            pdf_engine=pdf_engine,
+            model=model,
+            ocr=ocr,
+            ocr_lang=ocr_lang,
+            ocr_engine=ocr_engine,
+            split=split,
+            combine=combine,
+            progress=progress,
+        )
+    finally:
+        progress.close()
     extra = f", combined {report.combined.name}" if report.combined else ""
     typer.echo(
         f"sync: {report.converted} converted, {report.cached} cached, "
@@ -283,6 +322,9 @@ def init(
         False, "--combine", help="Merge all converted files into .doc2ctx/course.md."
     ),
     verbose: bool = typer.Option(False, "--verbose", help="Show per-file details."),
+    no_progress: bool = typer.Option(
+        False, "--no-progress", help="Disable the live progress bar."
+    ),
 ) -> None:
     """Sync the folder, then add instructions to AGENTS.md and CLAUDE.md."""
     if not root.is_dir():
@@ -302,16 +344,21 @@ def init(
         )
         split_mode = bool(existing.config.get("split")) if existing.entries else False
 
-    report = sync_folder(
-        root,
-        pdf_engine=pdf_engine,
-        model=model,
-        ocr=ocr,
-        ocr_lang=ocr_lang,
-        ocr_engine=ocr_engine,
-        split=split_mode,
-        combine=combine,
-    )
+    progress = _live_progress(no_progress, "init")
+    try:
+        report = sync_folder(
+            root,
+            pdf_engine=pdf_engine,
+            model=model,
+            ocr=ocr,
+            ocr_lang=ocr_lang,
+            ocr_engine=ocr_engine,
+            split=split_mode,
+            combine=combine,
+            progress=progress,
+        )
+    finally:
+        progress.close()
     typer.echo(
         f"sync: {report.converted} converted, {report.cached} cached, "
         f"{report.counts['removed']} removed, {report.failed} failed -> .doc2ctx/"
@@ -352,39 +399,60 @@ def summary(
         DEFAULT_MODEL, "--model", help="Model name used for token counting."
     ),
     verbose: bool = typer.Option(False, "--verbose", help="Show per-file details."),
+    no_progress: bool = typer.Option(
+        False, "--no-progress", help="Disable the live progress bar."
+    ),
 ) -> None:
     """Report raw versus clean token counts."""
     ocr_engine = _validate_ocr_options(ocr, pdf_engine, ocr_lang, ocr_engine)
     if len(paths) == 1 and paths[0].is_dir():
-        _summary_folder(
-            paths[0],
-            pdf_engine=pdf_engine,
-            model=model,
-            ocr=ocr,
-            ocr_lang=ocr_lang,
-            ocr_engine=ocr_engine,
-            verbose=verbose,
-        )
+        progress = _live_progress(no_progress, "summary")
+        try:
+            _summary_folder(
+                paths[0],
+                pdf_engine=pdf_engine,
+                model=model,
+                ocr=ocr,
+                ocr_lang=ocr_lang,
+                ocr_engine=ocr_engine,
+                verbose=verbose,
+                progress=progress,
+            )
+        finally:
+            progress.close()
         return
 
     results = []
-    for path in paths:
-        if not path.is_file():
-            typer.echo(f"warning: skipped {path}: not a file", err=True)
-            continue
-        try:
-            results.append(
-                analyze_file(
-                    path,
-                    pdf_engine=pdf_engine,
-                    model=model,
-                    ocr=ocr,
-                    ocr_lang=ocr_lang,
-                    ocr_engine=ocr_engine,
+    warnings: list[str] = []
+    total = len(paths)
+    progress = _live_progress(no_progress, "summary")
+    progress(0, total, "starting")
+    try:
+        for index, path in enumerate(paths, start=1):
+            if not path.is_file():
+                warnings.append(f"warning: skipped {path}: not a file")
+                progress(index, total, f"skipped {path.name}")
+                continue
+            try:
+                results.append(
+                    analyze_file(
+                        path,
+                        pdf_engine=pdf_engine,
+                        model=model,
+                        ocr=ocr,
+                        ocr_lang=ocr_lang,
+                        ocr_engine=ocr_engine,
+                    )
                 )
-            )
-        except ConversionError as exc:
-            typer.echo(f"warning: skipped {path.name}: {exc}", err=True)
+            except ConversionError as exc:
+                warnings.append(f"warning: skipped {path.name}: {exc}")
+                progress(index, total, f"failed {path.name}")
+            else:
+                progress(index, total, f"analyzed {path.name}")
+    finally:
+        progress.close()
+    for warning in warnings:
+        typer.echo(warning, err=True)
 
     if not results:
         typer.echo("error: nothing to summarize", err=True)
@@ -442,6 +510,7 @@ def _summary_folder(
     ocr_lang: str,
     ocr_engine: str,
     verbose: bool,
+    progress: LiveProgress | None = None,
 ) -> None:
     root = root.resolve()
     cache = load_matching_cache(
@@ -480,8 +549,14 @@ def _summary_folder(
         reason = "stale" if cache.config_matches else "settings changed"
         typer.echo(f"note: cache is {reason}; analyzing current files", err=True)
 
+    documents = list(iter_documents(root))
+    total = len(documents)
+    if progress is not None:
+        progress(0, total, "starting")
     results = []
-    for path in iter_documents(root):
+    warnings: list[str] = []
+    for index, path in enumerate(documents, start=1):
+        rel = path.relative_to(root).as_posix()
         try:
             results.append(
                 analyze_file(
@@ -494,7 +569,17 @@ def _summary_folder(
                 )
             )
         except ConversionError as exc:
-            typer.echo(f"warning: skipped {path.relative_to(root)}: {exc}", err=True)
+            warnings.append(f"warning: skipped {rel}: {exc}")
+            if progress is not None:
+                progress(index, total, f"failed {rel}")
+        else:
+            if progress is not None:
+                progress(index, total, f"analyzed {rel}")
+    if progress is not None:
+        progress(total, total, "done")
+        progress.close()
+    for warning in warnings:
+        typer.echo(warning, err=True)
 
     if not results:
         typer.echo("error: no documents found", err=True)

@@ -16,6 +16,7 @@ supported when LibreOffice is installed.
 - **Agent-friendly project mode:** keeps converted documents in `.doc2ctx/`,
   caches unchanged sources, and writes an `INDEX.md` agents can read first.
 - **Measurable:** reports raw extracted tokens versus clean Markdown tokens.
+- **Live progress:** shows a progress bar and percentage for folder conversions, syncs and long PDFs.
 - **Local and simple:** one CLI, no service, no API key.
 
 ## Install
@@ -27,7 +28,7 @@ Install the latest release wheel:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.6.0/doc2ctx-0.6.0-py3-none-any.whl
+pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.7.0/doc2ctx-0.7.0-py3-none-any.whl
 ```
 
 Windows activation:
@@ -39,7 +40,7 @@ Windows activation:
 Or install a specific git ref:
 
 ```bash
-pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.6.0"
+pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.7.0"
 ```
 
 For development, clone first:
@@ -72,9 +73,12 @@ doc2ctx sync course/
 Typical output:
 
 ```text
-slides.pdf -> slides.md (12 pages, ~8,420 -> ~3,110 tokens, 63% saved)
+  [########################] 100% 12/12  done
 sync: 12 converted, 0 cached, 0 removed, 0 failed -> .doc2ctx/
 ```
+
+The progress bar is shown only in an interactive terminal. Pass
+`--no-progress` or set `DOC2CTX_NO_PROGRESS=1` to disable it.
 
 Then open the generated Markdown, or point an agent at
 `.doc2ctx/INDEX.md` first.
@@ -125,7 +129,8 @@ doc2ctx convert scanned.pdf --ocr --ocr-engine rapidocr
 ```
 
 Output is `<name>.md` or `<name>.txt`. Existing output is not overwritten
-unless `--force` is passed.
+unless `--force` is passed. Folder conversions and single-file conversions show
+a live progress bar with percentage in interactive terminals.
 
 ### `sync`
 
@@ -140,7 +145,8 @@ doc2ctx sync course/ --ocr --ocr-lang eng
 
 `sync` writes to `<folder>/.doc2ctx/`, updates the cache and index, removes
 outputs for deleted sources, and prints one summary line. It exits nonzero when
-any file fails to convert.
+any file fails to convert. An interactive progress bar shows the current phase,
+percentage and per-file status.
 
 ### `init`
 
@@ -244,6 +250,7 @@ tokenize differently. Use `--model` to choose the tiktoken encoding.
 | `--combine` | `convert`, `sync`, `init` | Merge output into a course file |
 | `--force` | `convert` | Overwrite existing output files |
 | `--verbose` | all commands | Show per-file details and warnings |
+| `--no-progress` | `convert`, `sync`, `init`, `summary` | Disable the live progress bar |
 
 Run `doc2ctx <command> --help` for the complete reference.
 

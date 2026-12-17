@@ -530,3 +530,59 @@ def test_sync_reconverts_when_ocr_engine_changes(tmp_path, docx_factory) -> None
     cached = sync_folder(tmp_path, ocr=True, ocr_engine="rapidocr")
     assert cached.converted == 0
     assert cached.cached == 1
+
+
+def test_convert_folder_reports_progress(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    docx_factory(tmp_path / "b.docx")
+    calls: list[tuple[int, int, str]] = []
+
+    convert_folder(tmp_path, progress=lambda *args: calls.append(args))
+
+    assert calls[0] == (0, 2, "starting")
+    assert calls[-1] == (2, 2, "done")
+    assert any(
+        completed == 1 and total == 2 and label.startswith("converted ")
+        for completed, total, label in calls
+    )
+
+
+def test_convert_folder_progress_reports_failures(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    (tmp_path / "a.md").write_text("keep", encoding="utf-8")
+    calls: list[tuple[int, int, str]] = []
+
+    convert_folder(tmp_path, progress=lambda *args: calls.append(args))
+
+    assert calls[0] == (0, 1, "starting")
+    assert (1, 1, "failed a.docx") in calls
+    assert calls[-1] == (1, 1, "done")
+
+
+def test_sync_folder_reports_progress(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    calls: list[tuple[int, int, str]] = []
+
+    sync_folder(tmp_path, progress=lambda *args: calls.append(args))
+
+    assert calls[0] == (0, 3, "starting")
+    assert (1, 3, "new a.docx") in calls
+    assert (2, 3, "cache saved") in calls
+    assert (2, 3, "writing index") in calls
+    assert calls[-1] == (3, 3, "done")
+
+    calls.clear()
+    sync_folder(tmp_path, progress=lambda *args: calls.append(args))
+    assert (1, 3, "cached a.docx") in calls
+
+
+def test_sync_folder_combine_progress_steps(tmp_path, docx_factory) -> None:
+    docx_factory(tmp_path / "a.docx")
+    calls: list[tuple[int, int, str]] = []
+
+    sync_folder(tmp_path, combine=True, progress=lambda *args: calls.append(args))
+
+    assert calls[0] == (0, 4, "starting")
+    assert (2, 4, "combining") in calls
+    assert (3, 4, "combined") in calls
+    assert calls[-1] == (4, 4, "done")
