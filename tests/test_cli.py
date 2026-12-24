@@ -644,3 +644,54 @@ def test_convert_empty_folder_shows_no_bar(tmp_path, runner, monkeypatch) -> Non
 
     assert result.exit_code == 0
     assert "\r" not in result.stderr
+
+
+def test_update_check_runs_by_default_and_no_update_disables(
+    tmp_path, docx_factory, runner, monkeypatch
+) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+    calls: list[bool] = []
+
+    def fake_prepare(*, disabled: bool = False):
+        calls.append(disabled)
+        return None
+
+    monkeypatch.setattr("doc2ctx.cli.prepare_update", fake_prepare)
+
+    first = runner.invoke(app, ["convert", str(source)])
+    second = runner.invoke(app, ["--no-update", "convert", str(source), "--force"])
+
+    assert first.exit_code == 0
+    assert second.exit_code == 0
+    assert calls == [False, True]
+
+
+def test_update_notice_prints_to_stderr(
+    tmp_path, docx_factory, runner, monkeypatch
+) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+    monkeypatch.setattr(
+        "doc2ctx.cli.prepare_update",
+        lambda *, disabled=False: "doc2ctx updated to 0.9.0",
+    )
+
+    result = runner.invoke(app, ["convert", str(source)])
+
+    assert result.exit_code == 0
+    assert "doc2ctx updated to 0.9.0" in result.stderr
+
+
+def test_update_check_failure_never_breaks_command(
+    tmp_path, docx_factory, runner, monkeypatch
+) -> None:
+    source = docx_factory(tmp_path / "sample.docx")
+
+    def broken(*, disabled: bool = False):
+        raise RuntimeError("update check broke")
+
+    monkeypatch.setattr("doc2ctx.cli.prepare_update", broken)
+
+    result = runner.invoke(app, ["convert", str(source)])
+
+    assert result.exit_code == 0
+    assert "sample.docx -> sample.md" in result.output
