@@ -17,6 +17,7 @@ supported when LibreOffice is installed.
   caches unchanged sources, and writes an `INDEX.md` agents can read first.
 - **Measurable:** reports raw extracted tokens versus clean Markdown tokens.
 - **Live progress:** shows a progress bar and percentage for folder conversions, syncs and long PDFs.
+- **Auto-updating:** installed releases check GitHub for newer versions and update in the background.
 - **Local and simple:** one CLI, no service, no API key.
 
 ## Install
@@ -28,7 +29,7 @@ Install the latest release wheel:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.7.0/doc2ctx-0.7.0-py3-none-any.whl
+pip install https://github.com/Muhaiminurrashid/doc2ctx/releases/download/v0.8.0/doc2ctx-0.8.0-py3-none-any.whl
 ```
 
 Windows activation:
@@ -40,7 +41,7 @@ Windows activation:
 Or install a specific git ref:
 
 ```bash
-pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.7.0"
+pip install "git+https://github.com/Muhaiminurrashid/doc2ctx.git@v0.8.0"
 ```
 
 For development, clone first:
@@ -53,6 +54,21 @@ pip install -e ".[dev]"
 
 See [Releases](https://github.com/Muhaiminurrashid/doc2ctx/releases) for the
 latest wheel and source archive.
+
+## Automatic updates
+
+When installed from a release wheel, `doc2ctx` checks GitHub Releases at most
+once per day. If a newer release exists, it downloads the matching wheel,
+verifies its SHA-256 digest, and installs it into the same Python environment
+after the current command finishes. The next command uses the new version.
+
+- Disable checks with `doc2ctx --no-update <command>` or
+  `DOC2CTX_NO_UPDATE=1`.
+- Editable/source installs and CI are skipped automatically.
+- Read-only or system-wide installs cannot update themselves; the failed update
+  is logged and the command still runs normally.
+- Versions before `0.8.0` do not contain the updater, so they need one manual
+  upgrade first.
 
 ## Quick start
 
@@ -250,6 +266,7 @@ tokenize differently. Use `--model` to choose the tiktoken encoding.
 | `--combine` | `convert`, `sync`, `init` | Merge output into a course file |
 | `--force` | `convert` | Overwrite existing output files |
 | `--verbose` | all commands | Show per-file details and warnings |
+| `--no-update` | all commands (before the command) | Disable automatic update checks |
 | `--no-progress` | `convert`, `sync`, `init`, `summary` | Disable the live progress bar |
 
 Run `doc2ctx <command> --help` for the complete reference.

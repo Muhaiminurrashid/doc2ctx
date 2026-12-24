@@ -13,6 +13,11 @@ def runner() -> CliRunner:
     return CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def _disable_auto_update(monkeypatch) -> None:
+    monkeypatch.setenv("DOC2CTX_NO_UPDATE", "1")
+
+
 def make_docx(
     path: Path,
     *,

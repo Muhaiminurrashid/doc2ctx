@@ -15,6 +15,7 @@ from .model import ConversionError
 from .pipeline import analyze_file, convert_file
 from .progress import LiveProgress, ProgressBar, progress_enabled
 from .tokens import DEFAULT_MODEL, savings
+from .update import prepare_update
 
 app = typer.Typer(
     add_completion=False,
@@ -24,8 +25,18 @@ app = typer.Typer(
 
 
 @app.callback()
-def main() -> None:
+def main(
+    no_update: bool = typer.Option(
+        False, "--no-update", help="Disable automatic update checks."
+    ),
+) -> None:
     """Convert documents into clean, token-efficient Markdown context."""
+    try:
+        notice = prepare_update(disabled=no_update)
+    except Exception:
+        notice = None
+    if notice:
+        typer.echo(notice, err=True)
 
 
 def _validate_ocr_options(

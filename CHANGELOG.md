@@ -5,6 +5,25 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-24
+
+### Added
+
+- Automatic updates from GitHub Releases: installed wheel releases check for a
+  newer version at most once per day, verify the wheel SHA-256 digest and file
+  metadata, and install it in the same Python environment after the current
+  command exits.
+- Update checks are enabled by default and can be disabled with `--no-update`
+  or `DOC2CTX_NO_UPDATE=1`.
+- Successful updates show a one-time notice on the next run; failed updates are
+  logged to the user cache without affecting command exit codes.
+
+### Changed
+
+- Editable/source installs, CI environments and read-only installations never
+  self-update.
+- Added `packaging` as a runtime dependency for semantic version comparison.
+
 ## [0.7.0] - 2026-12-17
 
 ### Added
@@ -141,6 +160,7 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 - Rename the project, distribution, CLI command and cache directory from
   `doc2md`/`.doc2md` to `doc2ctx`/`.doc2ctx`. Old caches are not read.
 
+[0.8.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Muhaiminurrashid/doc2ctx/compare/v0.4.0...v0.5.0
